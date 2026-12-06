@@ -86,6 +86,12 @@ export interface TicketDetail {
 	amountPaid?: number;
 	remainingBalance?: number;
 	overpaidAmount?: number;
+	taxRateId?: number | null;
+	taxRateName?: string | null;
+	taxRatePercent?: number;
+	taxCalculationMode?: string | null;
+	taxAmount?: number;
+	netAmount?: number;
 	isInternalWorkOrder?: boolean;
 	departmentCode?: string | null;
 	costCenter?: string | null;
@@ -166,6 +172,7 @@ export interface TicketWorkItem {
 	completedAt?: string | null;
 	deviceCategoryOverride?: 'Auto' | 'Standard' | 'Gaming' | string | null;
 	isInternalOnly?: boolean;
+	isTaxExempt?: boolean;
 	createdAt: string;
 	updatedAt?: string | null;
 }
@@ -187,6 +194,8 @@ export interface PaymentTransaction {
 	voidedAt?: string | null;
 	voidedByName?: string | null;
 	voidReason?: string | null;
+	financialPocketId?: number | null;
+	financialPocketName?: string | null;
 }
 
 export interface TicketPayment {
@@ -204,6 +213,12 @@ export interface TicketPayment {
 	overpaidAmount?: number;
 	workItemsSubtotal?: number;
 	consumedPartsSubtotal?: number;
+	taxRateId?: number | null;
+	taxRateName?: string | null;
+	taxRatePercent?: number;
+	taxCalculationMode?: string | null;
+	taxAmount?: number;
+	netAmount?: number;
 	transactions?: PaymentTransaction[];
 }
 
@@ -278,6 +293,7 @@ export interface ReceiptWorkItem {
 	quantity: number;
 	unitPrice: number;
 	lineTotal: number;
+	isTaxExempt?: boolean;
 }
 
 export interface ReceiptPart {
@@ -287,6 +303,7 @@ export interface ReceiptPart {
 	netQuantity: number;
 	unitPrice: number;
 	lineTotal: number;
+	isTaxExempt?: boolean;
 }
 
 export interface TicketReceipt {
@@ -328,6 +345,15 @@ export interface TicketReceipt {
 	amountPaid: number;
 	remainingBalance: number;
 	overpaidAmount: number;
+	taxRateName?: string | null;
+	taxRatePercent?: number;
+	taxCalculationMode?: string | null;
+	taxAmount?: number;
+	netAmount?: number;
+	taxRegistrationNumber?: string;
+	defaultPaperFormat?: string;
+	showTaxBreakdown?: boolean;
+	showTaxRegistrationNumber?: boolean;
 	workItems: ReceiptWorkItem[];
 	consumedParts: ReceiptPart[];
 	serviceLocationType?: ServiceLocationType | string;

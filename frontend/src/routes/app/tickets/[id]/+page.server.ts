@@ -8,6 +8,7 @@ import type { Device } from '$lib/types/devices';
 import type { CustomerLocation } from '$lib/types/maintenance';
 import type { GeneratedWhatsAppMessage, TicketApproval, TicketDetail, TicketHistory, TicketPayment, TicketWorkItem, WorkItemType } from '$lib/types/service-tickets';
 import type { TicketPaymentLinksResponse } from '$lib/types/payments';
+import type { FinancialPocketLookup, TaxRateDto } from '$lib/types/finance';
 import type { ServiceTemplate, TicketChecklistItem } from '$lib/types/service-templates';
 import type { BonusTaskDefinition, StaffUser } from '$lib/types/shop-users';
 
@@ -15,7 +16,7 @@ export const load: PageServerLoad = async ({ fetch, cookies, params }) => {
 	const token = cookies.get('servora_session');
 	const id = Number(params.id);
 
-	const [ticket, history, approvals, workItems, payment, paymentLinks, inventoryItems, inventoryUsages, staff, serviceTemplates, checklistItems, locations, allAssets, bonusTasks] = await Promise.all([
+	const [ticket, history, approvals, workItems, payment, paymentLinks, inventoryItems, inventoryUsages, staff, serviceTemplates, checklistItems, locations, allAssets, bonusTasks, taxRates, pockets] = await Promise.all([
 		serverApiRequest<TicketDetail>(fetch, `/service-tickets/${id}`, { token }),
 		serverApiRequest<TicketHistory[]>(fetch, `/service-tickets/${id}/history`, { token }),
 		serverApiRequest<TicketApproval[]>(fetch, `/service-tickets/${id}/approvals`, { token }),
@@ -40,7 +41,9 @@ export const load: PageServerLoad = async ({ fetch, cookies, params }) => {
 		serverApiRequest<TicketChecklistItem[]>(fetch, `/service-tickets/${id}/checklist`, { token }).catch(() => []),
 		serverApiRequest<CustomerLocation[]>(fetch, '/locations', { token }).catch(() => []),
 		serverApiRequest<Device[]>(fetch, '/service-assets', { token }).catch(() => []),
-		serverApiRequest<BonusTaskDefinition[]>(fetch, '/bonus-tasks', { token }).catch(() => [])
+		serverApiRequest<BonusTaskDefinition[]>(fetch, '/bonus-tasks', { token }).catch(() => []),
+		serverApiRequest<TaxRateDto[]>(fetch, '/tax-rates?activeOnly=true&scope=Sales', { token }).catch(() => [] as TaxRateDto[]),
+		serverApiRequest<FinancialPocketLookup[]>(fetch, '/finance/pockets?forSales=true', { token }).catch(() => [] as FinancialPocketLookup[])
 	]);
 
 	return {
@@ -58,6 +61,8 @@ export const load: PageServerLoad = async ({ fetch, cookies, params }) => {
 		locations,
 		allAssets,
 		bonusTasks,
+		taxRates,
+		pockets,
 		apiBaseUrl: env.PUBLIC_API_BASE_URL ?? 'http://localhost:5051/api/v1'
 	};
 };
@@ -369,7 +374,8 @@ export const actions: Actions = {
 			bonusTaskKey,
 			assignedTechnicianUserId,
 			deviceCategoryOverride: deviceCategoryOverride && deviceCategoryOverride !== 'Auto' ? deviceCategoryOverride : null,
-			isInternalOnly
+			isInternalOnly,
+			isTaxExempt: form.get('isTaxExempt') === 'on' || form.get('isTaxExempt') === 'true'
 		}, { ok: true, action: 'workItem', messageKey: 'tickets.workItems.created' });
 	},
 	updateWorkItem: async ({ request, fetch, cookies, params }) => {
@@ -413,7 +419,8 @@ export const actions: Actions = {
 			bonusTaskKey,
 			assignedTechnicianUserId,
 			deviceCategoryOverride: deviceCategoryOverride && deviceCategoryOverride !== 'Auto' ? deviceCategoryOverride : null,
-			isInternalOnly
+			isInternalOnly,
+			isTaxExempt: form.get('isTaxExempt') === 'on' || form.get('isTaxExempt') === 'true'
 		}, { ok: true, action: 'workItemUpdate', messageKey: 'tickets.workItems.updated' });
 	},
 	deleteWorkItem: async ({ request, fetch, cookies, params }) => {
@@ -438,12 +445,15 @@ export const actions: Actions = {
 		if (amount === null || !Number.isFinite(amount) || amount <= 0) {
 			return fail(400, { success: false, messageKey: 'tickets.paymentLedger.amountInvalid', action: 'paymentTransaction', variant: 'error' });
 		}
+		const pocketRaw = nullable(form.get('pocketId'));
+		const pocketId = pocketRaw && Number.isFinite(Number(pocketRaw)) && Number(pocketRaw) > 0 ? Number(pocketRaw) : null;
 		return submitJson(fetch, cookies.get('servora_session'), `/service-tickets/${params.id}/payment/transactions`, 'POST', {
 			entryType,
 			amount,
 			method: nullable(form.get('method')),
 			referenceNumber: nullable(form.get('referenceNumber')),
-			notes: nullable(form.get('notes'))
+			notes: nullable(form.get('notes')),
+			pocketId
 		}, {
 			ok: true,
 			action: entryType === 'Refund' ? 'paymentRefund' : 'paymentTransaction',
@@ -483,12 +493,18 @@ export const actions: Actions = {
 		const clearManualOverride = clearRequested || (wasOverridden && manualTotalRaw === null);
 		const manualTotalAmount = clearManualOverride ? null : manualTotalRaw;
 
+		const taxRateRaw = nullable(form.get('taxRateId'));
+		const taxRateId = taxRateRaw && Number.isFinite(Number(taxRateRaw)) && Number(taxRateRaw) > 0 ? Number(taxRateRaw) : null;
+		const taxCalculationMode = nullable(form.get('taxCalculationMode'));
+
 		return submitJson(fetch, cookies.get('servora_session'), `/service-tickets/${params.id}/billing`, 'PUT', {
 			discountAmount,
 			isWaived,
 			manualTotalAmount,
 			clearManualOverride,
-			notes
+			notes,
+			taxRateId,
+			taxCalculationMode
 		}, { ok: true, action: 'billing', messageKey: 'tickets.billing.updated' });
 	},
 	updatePayment: async ({ request, fetch, cookies, params }) => {
@@ -563,7 +579,8 @@ export const actions: Actions = {
 		return submitJson(fetch, cookies.get('servora_session'), `/service-tickets/${params.id}/inventory/reserve`, 'POST', {
 			inventoryItemId,
 			quantity,
-			notes: nullable(form.get('notes'))
+			notes: nullable(form.get('notes')),
+			isTaxExempt: form.get('isTaxExempt') === 'on' || form.get('isTaxExempt') === 'true'
 		}, { ok: true, action: 'inventory', messageKey: 'tickets.inventory.reserved' });
 	},
 	consumeInventory: async ({ request, fetch, cookies, params }) => inventoryAction(request, fetch, cookies.get('servora_session'), params.id, 'consume'),

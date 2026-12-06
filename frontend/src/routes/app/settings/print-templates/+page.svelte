@@ -18,7 +18,10 @@
 		showQrCode: true,
 		showPhoneNumber: true,
 		showPaymentSummary: true,
-		showPaymentQrCode: false
+		showPaymentQrCode: false,
+		defaultPaperFormat: 'Thermal80mm',
+		showTaxBreakdown: true,
+		showTaxRegistrationNumber: true
 	});
 
 	let activePaperFormat = $state<'a4' | 'thermal'>('a4');
@@ -56,6 +59,14 @@
 		showPhoneNumber: settings.showPhoneNumber,
 		showPaymentSummary: settings.showPaymentSummary,
 		showPaymentQrCode: Boolean(settings.showPaymentQrCode),
+		defaultPaperFormat: settings.defaultPaperFormat || 'Thermal80mm',
+		showTaxBreakdown: settings.showTaxBreakdown ?? true,
+		showTaxRegistrationNumber: settings.showTaxRegistrationNumber ?? true,
+		taxRateName: data.profile.taxEnabled ? `${data.profile.taxLabel || 'Tax'} 11%` : null,
+		taxRatePercent: data.profile.taxEnabled ? 11 : 0,
+		taxAmount: data.profile.taxEnabled ? Math.round(sampleTotalAmount * 0.11) : 0,
+		netAmount: sampleTotalAmount,
+		taxRegistrationNumber: data.profile.taxRegistrationNumber || '',
 		activePaymentUrl: settings.showPaymentQrCode ? 'https://checkout.example.com/pay/sample-invoice' : null,
 		paymentStatus: 'Partial',
 		currencyCode: previewCurrency,
@@ -185,6 +196,37 @@
 							<div>
 								<span class="font-semibold text-primary text-body-sm block">{t('settings.showPaymentQrCode')}</span>
 								<span class="text-[11px] text-secondary block mt-0.5">{t('settings.showPaymentQrCodeHint')}</span>
+							</div>
+						</label>
+
+						<div class="space-y-1">
+							<label for="defaultPaperFormat" class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block">
+								{t('printTemplates.paperFormat')}
+							</label>
+							<select
+								id="defaultPaperFormat"
+								name="defaultPaperFormat"
+								bind:value={settings.defaultPaperFormat}
+								class="w-full h-10 rounded-input border border-stone bg-white px-3 text-body-sm text-primary"
+							>
+								<option value="Thermal58mm">Thermal 58mm</option>
+								<option value="Thermal80mm">Thermal 80mm</option>
+								<option value="A5">A5 Half-Letter</option>
+								<option value="A4">A4 Full Page</option>
+							</select>
+						</div>
+
+						<label class="flex items-start gap-sm rounded-xl border border-stone bg-ash/30 p-sm sm:p-md text-body-sm text-secondary hover:bg-ash/60 transition-colors cursor-pointer select-none">
+							<input type="checkbox" name="showTaxBreakdown" bind:checked={settings.showTaxBreakdown} class="mt-0.5 rounded border-stone text-primary focus:ring-primary" />
+							<div>
+								<span class="font-semibold text-primary text-body-sm block">{t('printTemplates.showTaxBreakdown')}</span>
+							</div>
+						</label>
+
+						<label class="flex items-start gap-sm rounded-xl border border-stone bg-ash/30 p-sm sm:p-md text-body-sm text-secondary hover:bg-ash/60 transition-colors cursor-pointer select-none">
+							<input type="checkbox" name="showTaxRegistrationNumber" bind:checked={settings.showTaxRegistrationNumber} class="mt-0.5 rounded border-stone text-primary focus:ring-primary" />
+							<div>
+								<span class="font-semibold text-primary text-body-sm block">{t('printTemplates.showTaxRegNumber')}</span>
 							</div>
 						</label>
 					</div>

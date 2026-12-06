@@ -26,11 +26,12 @@ public static class GetShopProfileSettings
         CancellationToken cancellationToken)
     {
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
-        var logoUrl = await context.Shops
+        var shopInfo = await context.Shops
             .AsNoTracking()
             .Where(shop => shop.Id == shopId)
-            .Select(shop => shop.LogoUrl)
+            .Select(shop => new { shop.LogoUrl, shop.CountryCode, shop.CurrencyCode })
             .FirstOrDefaultAsync(cancellationToken);
+        var logoUrl = shopInfo?.LogoUrl;
         var storedSettings = (await context.AppSettings
             .AsNoTracking()
             .Where(setting => setting.ShopId == shopId && ShopProfileSettingKeys.Defaults.Keys.Contains(setting.Key))
@@ -54,11 +55,27 @@ public static class GetShopProfileSettings
         bool BoolValue(string key) => bool.TryParse(Value(key), out var value)
             ? value
             : bool.Parse(ShopProfileSettingKeys.Defaults[key]);
+        int? NullableIntValue(string key) => int.TryParse(Value(key), out var value) && value > 0
+            ? value
+            : null;
 
         var rawTaxMode = Value(ShopProfileSettingKeys.InventoryDefaultTaxMode);
         var normalizedTaxMode = string.Equals(rawTaxMode, "Multiplier", StringComparison.OrdinalIgnoreCase)
             ? "Multiplier"
             : "Percentage";
+
+        var rawCalcMode = Value(ShopProfileSettingKeys.DefaultTaxCalculationMode);
+        var normalizedCalcMode = string.Equals(rawCalcMode, "Inclusive", StringComparison.OrdinalIgnoreCase)
+            ? "Inclusive"
+            : "Exclusive";
+
+        var countryCode = storedSettings.TryGetValue(ShopProfileSettingKeys.CountryCode, out var storedCountry) && !string.IsNullOrWhiteSpace(storedCountry.Value)
+            ? storedCountry.Value
+            : (shopInfo?.CountryCode ?? CurrencyCountryCatalog.DefaultCountryCode);
+
+        var currencyCode = storedSettings.TryGetValue(ShopProfileSettingKeys.CurrencyCode, out var storedCurrency) && !string.IsNullOrWhiteSpace(storedCurrency.Value)
+            ? storedCurrency.Value
+            : (shopInfo?.CurrencyCode ?? CurrencyCountryCatalog.DefaultCurrencyCode);
 
         return new ShopProfileSettings(
             Value(ShopProfileSettingKeys.ShopName),
@@ -70,7 +87,7 @@ public static class GetShopProfileSettings
             Value(ShopProfileSettingKeys.TicketDateFormat),
             IntValue(ShopProfileSettingKeys.TicketStartNumber),
             IntValue(ShopProfileSettingKeys.TicketMinDigits),
-            Value(ShopProfileSettingKeys.CurrencyCode),
+            currencyCode,
             Value(ShopProfileSettingKeys.ReceiptFooter),
             DecimalValue(ShopProfileSettingKeys.InventoryDefaultTaxPercent),
             DecimalValue(ShopProfileSettingKeys.InventoryRoundingIncrement),
@@ -89,6 +106,13 @@ public static class GetShopProfileSettings
             Value(ShopProfileSettingKeys.OperationalTimeZone),
             logoUrl,
             updatedAt,
-            normalizedTaxMode);
+            normalizedTaxMode,
+            countryCode,
+            BoolValue(ShopProfileSettingKeys.TaxEnabled),
+            Value(ShopProfileSettingKeys.TaxLabel),
+            Value(ShopProfileSettingKeys.TaxRegistrationNumber),
+            normalizedCalcMode,
+            NullableIntValue(ShopProfileSettingKeys.DefaultSalesTaxRateId),
+            NullableIntValue(ShopProfileSettingKeys.DefaultPurchaseTaxRateId));
     }
 }

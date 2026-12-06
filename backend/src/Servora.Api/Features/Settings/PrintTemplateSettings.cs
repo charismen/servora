@@ -8,7 +8,10 @@ public sealed record PrintTemplateSettings(
     bool ShowQrCode,
     bool ShowPhoneNumber,
     bool ShowPaymentSummary = true,
-    bool ShowPaymentQrCode = false);
+    bool ShowPaymentQrCode = false,
+    string DefaultPaperFormat = "Thermal80mm",
+    bool ShowTaxBreakdown = true,
+    bool ShowTaxRegistrationNumber = true);
 
 public static class PrintTemplateSettingKeys
 {
@@ -20,6 +23,9 @@ public static class PrintTemplateSettingKeys
     public const string ShowPhoneNumber = "PrintTemplate.ShowPhoneNumber";
     public const string ShowPaymentSummary = "PrintTemplate.ShowPaymentSummary";
     public const string ShowPaymentQrCode = "PrintTemplate.ShowPaymentQrCode";
+    public const string DefaultPaperFormat = "PrintTemplate.DefaultPaperFormat";
+    public const string ShowTaxBreakdown = "PrintTemplate.ShowTaxBreakdown";
+    public const string ShowTaxRegistrationNumber = "PrintTemplate.ShowTaxRegistrationNumber";
 
     public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>
     {
@@ -30,6 +36,9 @@ public static class PrintTemplateSettingKeys
         [ShowQrCode] = "true",
         [ShowPhoneNumber] = "true",
         [ShowPaymentSummary] = "true",
-        [ShowPaymentQrCode] = "false"
+        [ShowPaymentQrCode] = "false",
+        [DefaultPaperFormat] = "Thermal80mm",
+        [ShowTaxBreakdown] = "true",
+        [ShowTaxRegistrationNumber] = "true"
     };
 }

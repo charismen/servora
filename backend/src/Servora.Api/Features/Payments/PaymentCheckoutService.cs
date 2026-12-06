@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Servora.Api.Features.Activity;
 using Servora.Api.Features.Blueprints;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Notifications;
 using Servora.Api.Features.ServiceTickets;
 using Servora.Api.Features.Shops;
@@ -596,6 +597,17 @@ public sealed class PaymentCheckoutService
                 ? $"Settled online via {source} (late payment received on {previousIntentStatus} link {intent.ExternalReference})."
                 : $"Settled online via {source} ({intent.ExternalReference}).";
 
+            var gatewayConfig = await _context.WorkspacePaymentGateways
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ShopId == shopId, cancellationToken);
+
+            var targetPocket = await TransactionLedgerService.ResolvePocketForTicketPaymentAsync(
+                _context,
+                shopId,
+                gatewayConfig?.SettlementPocketId,
+                methodLabel,
+                cancellationToken);
+
             var paymentRecord = new PaymentRecord
             {
                 ShopId = shopId,
@@ -605,6 +617,7 @@ public sealed class PaymentCheckoutService
                 TransactionAmount = intent.Amount,
                 AmountPaid = intent.ServiceTicket.AmountPaid,
                 TotalAmount = intent.ServiceTicket.TotalAmount,
+                FinancialPocketId = targetPocket?.Id,
                 Method = methodLabel,
                 ReferenceNumber = Truncate(intent.ProviderCheckoutId ?? intent.ExternalReference, 120),
                 Notes = Truncate(notes, 1000),
@@ -630,6 +643,14 @@ public sealed class PaymentCheckoutService
             paymentRecord.AmountPaid = billing.AmountPaid;
             paymentRecord.TotalAmount = billing.TotalAmount;
             intent.SettledPaymentRecordId = paymentRecord.Id;
+
+            await TransactionLedgerService.SyncTicketPaymentAsync(
+                _context,
+                shopId,
+                intent.ServiceTicket,
+                paymentRecord,
+                actorUserId,
+                cancellationToken);
 
             var historyMessage = $"Online payment of {intent.Amount:0.##} {intent.CurrencyCode} settled via {methodLabel} (Ref: {paymentRecord.ReferenceNumber}).";
             if (wasNonPending)

@@ -48,7 +48,14 @@ public static class UpdateShopProfileSettings
         int? OperationalDefaultBreakMinutes = null,
         string? OperationalTimeZone = null,
         DateTimeOffset? UpdatedAt = null,
-        string? InventoryDefaultTaxMode = null);
+        string? InventoryDefaultTaxMode = null,
+        string? CountryCode = null,
+        bool? TaxEnabled = null,
+        string? TaxLabel = null,
+        string? TaxRegistrationNumber = null,
+        string? DefaultTaxCalculationMode = null,
+        int? DefaultSalesTaxRateId = null,
+        int? DefaultPurchaseTaxRateId = null);
 
     public sealed class Validator : AbstractValidator<Request>
     {
@@ -64,8 +71,18 @@ public static class UpdateShopProfileSettings
             RuleFor(request => request.TicketStartNumber).InclusiveBetween(1, 999999);
             RuleFor(request => request.TicketMinDigits).InclusiveBetween(1, 10);
             RuleFor(request => request.CurrencyCode)
-                .Must(code => code is "IDR" or "USD" or "SGD" or "EUR" or "MYR" or "GBP" or "AUD")
-                .WithMessage("Unsupported currency code.");
+                .Must(CurrencyCountryCatalog.IsSupportedCurrency)
+                .WithMessage("Unsupported ISO 4217 currency code.");
+            RuleFor(request => request.CountryCode)
+                .Must(code => string.IsNullOrWhiteSpace(code) || CurrencyCountryCatalog.IsSupportedCountry(code))
+                .WithMessage("Unsupported country code.");
+            RuleFor(request => request.TaxLabel).MaximumLength(40).When(r => r.TaxLabel is not null);
+            RuleFor(request => request.TaxRegistrationNumber).MaximumLength(80).When(r => r.TaxRegistrationNumber is not null);
+            RuleFor(request => request.DefaultTaxCalculationMode)
+                .Must(mode => string.IsNullOrWhiteSpace(mode)
+                    || string.Equals(mode.Trim(), "Exclusive", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(mode.Trim(), "Inclusive", StringComparison.OrdinalIgnoreCase))
+                .WithMessage("Default tax calculation mode must be Exclusive or Inclusive.");
             RuleFor(request => request.ReceiptFooter).MaximumLength(500);
             RuleFor(request => request.InventoryDefaultTaxPercent).InclusiveBetween(0, 100);
             RuleFor(request => request.InventoryDefaultTaxMode)
@@ -130,6 +147,12 @@ public static class UpdateShopProfileSettings
                 ? "Multiplier"
                 : "Percentage";
 
+            var normalizedCurrencyCode = CurrencyCountryCatalog.GetCurrency(request.CurrencyCode).Code;
+            var shop = await context.Shops.FirstOrDefaultAsync(item => item.Id == shopId, cancellationToken);
+            var normalizedCountryCode = !string.IsNullOrWhiteSpace(request.CountryCode)
+                ? CurrencyCountryCatalog.GetCountry(request.CountryCode).Code
+                : (shop?.CountryCode ?? CurrencyCountryCatalog.DefaultCountryCode);
+
             var values = new Dictionary<string, string>
             {
                 [ShopProfileSettingKeys.ShopName] = request.ShopName.Trim(),
@@ -141,7 +164,8 @@ public static class UpdateShopProfileSettings
                 [ShopProfileSettingKeys.TicketDateFormat] = request.TicketDateFormat,
                 [ShopProfileSettingKeys.TicketStartNumber] = request.TicketStartNumber.ToString(),
                 [ShopProfileSettingKeys.TicketMinDigits] = request.TicketMinDigits.ToString(),
-                [ShopProfileSettingKeys.CurrencyCode] = request.CurrencyCode,
+                [ShopProfileSettingKeys.CurrencyCode] = normalizedCurrencyCode,
+                [ShopProfileSettingKeys.CountryCode] = normalizedCountryCode,
                 [ShopProfileSettingKeys.ReceiptFooter] = request.ReceiptFooter.Trim(),
                 [ShopProfileSettingKeys.InventoryDefaultTaxPercent] = request.InventoryDefaultTaxPercent.ToString(CultureInfo.InvariantCulture),
                 [ShopProfileSettingKeys.InventoryDefaultTaxMode] = normalizedTaxMode,
@@ -160,6 +184,46 @@ public static class UpdateShopProfileSettings
                 [ShopProfileSettingKeys.OperationalDefaultBreakMinutes] = defaultBreak.ToString(),
                 [ShopProfileSettingKeys.OperationalTimeZone] = timeZoneId
             };
+
+            if (request.TaxEnabled.HasValue)
+            {
+                values[ShopProfileSettingKeys.TaxEnabled] = request.TaxEnabled.Value.ToString();
+            }
+            if (request.TaxLabel is not null)
+            {
+                values[ShopProfileSettingKeys.TaxLabel] = string.IsNullOrWhiteSpace(request.TaxLabel)
+                    ? CurrencyCountryCatalog.GetCountry(normalizedCountryCode).DefaultTaxLabel
+                    : request.TaxLabel.Trim();
+            }
+            if (request.TaxRegistrationNumber is not null)
+            {
+                values[ShopProfileSettingKeys.TaxRegistrationNumber] = request.TaxRegistrationNumber.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(request.DefaultTaxCalculationMode))
+            {
+                values[ShopProfileSettingKeys.DefaultTaxCalculationMode] = string.Equals(request.DefaultTaxCalculationMode.Trim(), "Inclusive", StringComparison.OrdinalIgnoreCase)
+                    ? "Inclusive"
+                    : "Exclusive";
+            }
+            if (request.DefaultSalesTaxRateId.HasValue || request.TaxEnabled.HasValue)
+            {
+                values[ShopProfileSettingKeys.DefaultSalesTaxRateId] = request.DefaultSalesTaxRateId is > 0
+                    ? request.DefaultSalesTaxRateId.Value.ToString(CultureInfo.InvariantCulture)
+                    : string.Empty;
+            }
+            if (request.DefaultPurchaseTaxRateId.HasValue || request.TaxEnabled.HasValue)
+            {
+                values[ShopProfileSettingKeys.DefaultPurchaseTaxRateId] = request.DefaultPurchaseTaxRateId is > 0
+                    ? request.DefaultPurchaseTaxRateId.Value.ToString(CultureInfo.InvariantCulture)
+                    : string.Empty;
+            }
+
+            if (shop is not null)
+            {
+                shop.CurrencyCode = normalizedCurrencyCode;
+                shop.CountryCode = normalizedCountryCode;
+                shop.TimeZone = timeZoneId;
+            }
 
             var existingRows = await context.AppSettings
                 .Where(setting => setting.ShopId == shopId && values.Keys.Contains(setting.Key))

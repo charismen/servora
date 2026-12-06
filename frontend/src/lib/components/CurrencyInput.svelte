@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import type { Locale } from '$lib/i18n';
+	import { getCurrencyDecimals } from '$lib/utils/currency';
 
 	let {
 		name = '',
@@ -14,7 +15,7 @@
 		prefixClass = '',
 		locale = 'id' as Locale,
 		currency = 'IDR',
-		allowDecimals = false,
+		allowDecimals = undefined,
 		allowNegative = false,
 		tone = 'default',
 		form = undefined,
@@ -41,6 +42,8 @@
 		oninput?: (e: Event) => void;
 		onchange?: (e: Event) => void;
 	} = $props();
+
+	const effectiveAllowDecimals = $derived(allowDecimals ?? (getCurrencyDecimals(currency) > 0));
 
 	// Thousand and decimal separators based on locale
 	const thousandSep = $derived(locale === 'id' ? '.' : ',');
@@ -71,7 +74,7 @@
 
 		const sign = isNeg ? '-' : '';
 
-		if (!allowDecimals) {
+		if (!effectiveAllowDecimals) {
 			const digits = working.replace(/\D/g, '');
 			if (!digits) return sign;
 			return `${sign}${digits}`;
@@ -106,7 +109,7 @@
 		const sign = isNeg ? '-' : '';
 		const unsigned = isNeg ? str.slice(1) : str;
 
-		if (!allowDecimals) {
+		if (!effectiveAllowDecimals) {
 			const digits = unsigned.replace(/\D/g, '');
 			if (!digits) return sign;
 			return `${sign}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, thousandSep)}`;
@@ -147,7 +150,7 @@
 		let meaningfulCharsBeforeCursor = 0;
 		for (let i = 0; i < cursor; i++) {
 			const ch = currentVal[i];
-			if (/\d/.test(ch) || (allowDecimals && (ch === decimalSep || ch === '.'))) {
+			if (/\d/.test(ch) || (effectiveAllowDecimals && (ch === decimalSep || ch === '.'))) {
 				meaningfulCharsBeforeCursor++;
 			}
 		}
@@ -164,7 +167,7 @@
 		let seenMeaningful = 0;
 		for (let i = 0; i < formatted.length; i++) {
 			const ch = formatted[i];
-			if (/\d/.test(ch) || (allowDecimals && ch === decimalSep)) {
+			if (/\d/.test(ch) || (effectiveAllowDecimals && ch === decimalSep)) {
 				seenMeaningful++;
 			}
 			if (seenMeaningful === meaningfulCharsBeforeCursor && meaningfulCharsBeforeCursor > 0) {
@@ -227,7 +230,7 @@
 	<input
 		bind:this={inputEl}
 		type="text"
-		inputmode={allowNegative ? 'text' : (allowDecimals ? 'decimal' : 'numeric')}
+		inputmode={allowNegative ? 'text' : (effectiveAllowDecimals ? 'decimal' : 'numeric')}
 		value={displayValue}
 		{id}
 		{placeholder}

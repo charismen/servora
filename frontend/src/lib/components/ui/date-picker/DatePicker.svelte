@@ -125,7 +125,7 @@
 			top = Math.min(top, Math.max(8, window.innerHeight - popHeight - 8));
 		}
 
-		popoverStyle = `position: fixed; top: ${Math.round(top)}px; left: ${Math.round(left)}px; width: ${popWidth}px;`;
+		popoverStyle = `position: fixed; top: ${Math.round(top)}px; left: ${Math.round(left)}px; width: ${popWidth}px; z-index: 9999;`;
 	}
 
 	async function toggleOpen() {
@@ -140,6 +140,12 @@
 	$effect(() => {
 		if (!isOpen) return;
 		const handleReposition = () => updatePosition();
+		const handlePointerDown = (e: MouseEvent) => {
+			const target = e.target as Node | null;
+			if (!target) return;
+			if (triggerEl?.contains(target) || popoverEl?.contains(target)) return;
+			isOpen = false;
+		};
 		const handleKeyDown = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') {
 				e.stopPropagation();
@@ -149,10 +155,12 @@
 		};
 		window.addEventListener('scroll', handleReposition, true);
 		window.addEventListener('resize', handleReposition);
+		document.addEventListener('mousedown', handlePointerDown, true);
 		window.addEventListener('keydown', handleKeyDown, true);
 		return () => {
 			window.removeEventListener('scroll', handleReposition, true);
 			window.removeEventListener('resize', handleReposition);
+			document.removeEventListener('mousedown', handlePointerDown, true);
 			window.removeEventListener('keydown', handleKeyDown, true);
 		};
 	});
@@ -197,23 +205,21 @@
 	});
 	const todayYmd = $derived(toYmd(new Date()));
 
-	const clickOutside: Action<HTMLElement, void> = (node) => {
-		const handleClick = (event: MouseEvent) => {
-			if (node && !node.contains(event.target as Node) && !event.defaultPrevented) {
-				isOpen = false;
-			}
-		};
-
-		document.addEventListener('click', handleClick, true);
+	const portal: Action<HTMLElement, void> = (node) => {
+		if (typeof document !== 'undefined') {
+			document.body.appendChild(node);
+		}
 		return {
 			destroy() {
-				document.removeEventListener('click', handleClick, true);
+				if (node.parentNode) {
+					node.parentNode.removeChild(node);
+				}
 			}
 		};
 	};
 </script>
 
-<div class="relative w-full {className} {isOpen ? 'z-50' : ''}" use:clickOutside>
+<div class="relative w-full {className}">
 	{#if required}
 		<input
 			type="text"
@@ -244,9 +250,9 @@
 			e.stopPropagation();
 			void toggleOpen();
 		}}
-		class="w-full flex items-center justify-between gap-2 border border-stone bg-white rounded-lg text-left text-primary hover:border-outline focus:ring-3 focus:ring-focus-blue/20 outline-none transition-all select-none disabled:bg-ash/50 disabled:text-overcast disabled:border-stone/60 disabled:cursor-not-allowed cursor-pointer {size === 'sm'
+		class="w-full flex items-center justify-between gap-2 border border-stone bg-white rounded-input text-left text-primary hover:border-outline focus:border-ink focus:ring-2 focus:ring-focus-blue/25 outline-none transition-all select-none disabled:bg-ash/50 disabled:text-overcast disabled:border-stone/60 disabled:cursor-not-allowed cursor-pointer {size === 'sm'
 			? 'h-8 px-2.5 py-1 text-xs font-medium'
-			: 'h-10 px-3 py-2 text-body-sm'} {isOpen ? 'border-outline ring-3 ring-focus-blue/20' : ''} {buttonClass}"
+			: 'h-10 px-3 py-2 text-body-sm'} {isOpen ? 'border-ink ring-2 ring-focus-blue/25' : ''} {buttonClass}"
 	>
 		<span class="truncate tabular-nums {selectedYmd ? 'text-primary' : 'text-overcast'}">
 			{selectedYmd ? formatDateStr(selectedYmd) : resolvedPlaceholder}
@@ -279,10 +285,11 @@
 	{#if isOpen}
 		<div
 			bind:this={popoverEl}
+			use:portal
 			style={popoverStyle}
 			role="dialog"
 			aria-label={resolvedPlaceholder}
-			class="z-[80] max-w-[calc(100vw-1rem)] bg-white border border-stone rounded-xl shadow-xl p-3 select-none"
+			class="max-w-[calc(100vw-1rem)] bg-white border border-stone rounded-xl shadow-2xl p-3 select-none"
 		>
 			<!-- Header -->
 			<div class="flex items-center justify-between mb-3">

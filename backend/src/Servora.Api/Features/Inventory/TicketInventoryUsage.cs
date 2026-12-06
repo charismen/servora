@@ -20,6 +20,7 @@ public class TicketInventoryUsage : IAuditableEntity
     public decimal ReleasedQuantity { get; set; }
     public decimal ReturnedQuantity { get; set; }
     public decimal? UnitPriceSnapshot { get; set; }
+    public bool IsTaxExempt { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
@@ -37,6 +38,7 @@ public class TicketInventoryUsageConfiguration : IEntityTypeConfiguration<Ticket
         builder.Property(usage => usage.ReleasedQuantity).HasPrecision(18, 2);
         builder.Property(usage => usage.ReturnedQuantity).HasPrecision(18, 2);
         builder.Property(usage => usage.UnitPriceSnapshot).HasPrecision(18, 2);
+        builder.Property(usage => usage.IsTaxExempt).HasColumnName("is_tax_exempt").HasDefaultValue(false);
         builder.Property(usage => usage.Notes).HasMaxLength(500);
         builder.HasIndex(usage => new { usage.ShopId, usage.ServiceTicketId });
         builder.HasOne(usage => usage.Shop)

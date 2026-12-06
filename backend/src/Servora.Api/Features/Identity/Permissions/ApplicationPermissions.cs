@@ -40,6 +40,10 @@ public static class ApplicationPermissions
     public const string WorkspacesManage = "Permissions.Workspaces.Manage";
     public const string OrganizationsRead = "Permissions.Organizations.Read";
 
+    public const string TransactionsRead = "Permissions.Transactions.Read";
+    public const string TransactionsWrite = "Permissions.Transactions.Write";
+    public const string TransactionsManage = "Permissions.Transactions.Manage";
+
     public static readonly string[] All =
     [
         CustomersRead,
@@ -71,6 +75,9 @@ public static class ApplicationPermissions
         MaintenanceWrite,
         MaintenanceDelete,
         WorkspacesManage,
-        OrganizationsRead
+        OrganizationsRead,
+        TransactionsRead,
+        TransactionsWrite,
+        TransactionsManage
     ];
 }

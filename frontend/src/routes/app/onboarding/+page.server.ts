@@ -31,7 +31,8 @@ export const actions: Actions = {
 		const industryBlueprintKey = String(formData.get('industryBlueprintKey') ?? 'it_computer');
 		const defaultLocale = String(formData.get('defaultLocale') ?? 'en');
 		const timeZone = String(formData.get('timeZone') ?? 'Asia/Jakarta');
-		const currencyCode = String(formData.get('currencyCode') ?? 'IDR');
+		const countryCode = String(formData.get('countryCode') ?? 'ID').toUpperCase();
+		const currencyCode = String(formData.get('currencyCode') ?? 'IDR').toUpperCase();
 		const replaceStatuses = formData.get('replaceStatuses') === 'on';
 		const replaceFieldsAndChecklists = formData.get('replaceFieldsAndChecklists') === 'on';
 		const seedSampleData = formData.get('seedSampleData') === 'on';
@@ -74,6 +75,7 @@ export const actions: Actions = {
 						industryBlueprintKey,
 						defaultLocale,
 						timeZone,
+						countryCode,
 						currencyCode,
 						terminology,
 						seedSampleData,
@@ -112,6 +114,7 @@ export const actions: Actions = {
 					industryBlueprintKey,
 					defaultLocale,
 					timeZone,
+					countryCode,
 					currencyCode,
 					terminology,
 					replaceStatuses,

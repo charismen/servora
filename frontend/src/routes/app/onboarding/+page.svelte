@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { createTranslator, resolveFeatureConfig } from '$lib/i18n';
+	import { COUNTRIES, CURRENCIES, getCountryInfo } from '$lib/utils/currency';
 	import type { OperatingMode, TerminologyConfig, WorkspaceFeatureConfig } from '$lib/types/auth';
 	import type { PageData } from './$types';
 
@@ -19,6 +20,7 @@
 	let address = $state(untrack(() => data.shopProfile?.address ?? ''));
 	let defaultLocale = $state(untrack(() => data.user.workspace.defaultLocale || 'en'));
 	let timeZone = $state(untrack(() => data.user.workspace.timeZone || 'Asia/Jakarta'));
+	let countryCode = $state(untrack(() => data.user.workspace.countryCode || 'ID'));
 	let currencyCode = $state(untrack(() => data.user.workspace.currencyCode || 'IDR'));
 	let operatingMode = $state<OperatingMode>(untrack(() => data.user.workspace.operatingMode || 'Commercial'));
 	let selectedBlueprintKey = $state(untrack(() => data.user.workspace.industryBlueprintKey || 'it_computer'));
@@ -124,7 +126,7 @@
 						? 'border-emerald-200 bg-emerald-50/70 text-emerald-800'
 						: 'border-stone bg-white text-slate-500 hover:bg-ash/50'}"
 			>
-				<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold {step === item.num ? 'bg-claytile text-white' : step > item.num ? 'bg-emerald-600 text-white' : 'bg-ash text-slate-600'}">
+				<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold {step === item.num ? 'bg-claytile text-white' : step > item.num ? 'bg-emerald-600 text-white' : 'bg-ash text-ink/75'}">
 					{item.num}
 				</span>
 				<span class="truncate">{item.label}</span>
@@ -157,6 +159,7 @@
 		<input type="hidden" name="address" value={address} />
 		<input type="hidden" name="defaultLocale" value={defaultLocale} />
 		<input type="hidden" name="timeZone" value={timeZone} />
+		<input type="hidden" name="countryCode" value={countryCode} />
 		<input type="hidden" name="currencyCode" value={currencyCode} />
 
 		{#if step === 1}
@@ -196,19 +199,35 @@
 							<option value="id">Bahasa Indonesia (id)</option>
 						</select>
 					</div>
-					<div class="grid grid-cols-2 gap-3">
+					<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+						<div>
+							<label for="wsCountry" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">{t('onboarding.countryLabel')}</label>
+							<select
+								id="wsCountry"
+								bind:value={countryCode}
+								onchange={() => {
+									const info = getCountryInfo(countryCode);
+									currencyCode = info.defaultCurrencyCode;
+									timeZone = info.defaultTimeZone;
+								}}
+								class="w-full rounded-lg border border-stone bg-white px-3 py-2 text-sm text-ink"
+							>
+								{#each COUNTRIES as c}
+									<option value={c.code}>{c.code} — {c.name}{c.isAsean ? ' [ASEAN]' : ''}</option>
+								{/each}
+							</select>
+						</div>
+						<div>
+							<label for="wsCurrency" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">{t('onboarding.currencyLabel')}</label>
+							<select id="wsCurrency" bind:value={currencyCode} class="w-full rounded-lg border border-stone bg-white px-3 py-2 text-sm text-ink">
+								{#each CURRENCIES as cur}
+									<option value={cur.code}>{cur.code} — {cur.name} ({cur.symbol}){cur.isAsean ? ' [ASEAN]' : ''}</option>
+								{/each}
+							</select>
+						</div>
 						<div>
 							<label for="wsTz" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">{t('onboarding.timezone')}</label>
 							<input id="wsTz" bind:value={timeZone} class="w-full rounded-lg border border-stone px-3 py-2 text-sm text-ink" />
-						</div>
-						<div>
-							<label for="wsCurrency" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">{t('onboarding.currency')}</label>
-							<select id="wsCurrency" bind:value={currencyCode} class="w-full rounded-lg border border-stone bg-white px-3 py-2 text-sm text-ink">
-								<option value="IDR">IDR</option>
-								<option value="USD">USD</option>
-								<option value="SGD">SGD</option>
-								<option value="EUR">EUR</option>
-							</select>
 						</div>
 					</div>
 				</div>

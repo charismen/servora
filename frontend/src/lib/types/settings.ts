@@ -28,6 +28,13 @@ export type ShopProfileSettings = {
 	operationalRequiredWorkingDaysPerMonth?: number;
 	operationalDefaultBreakMinutes?: number;
 	operationalTimeZone?: string;
+	countryCode?: string;
+	taxEnabled?: boolean;
+	taxLabel?: string;
+	taxRegistrationNumber?: string;
+	defaultTaxCalculationMode?: 'Exclusive' | 'Inclusive' | string;
+	defaultSalesTaxRateId?: number | null;
+	defaultPurchaseTaxRateId?: number | null;
 	logoUrl?: string | null;
 	updatedAt?: string | null;
 };
@@ -41,4 +48,7 @@ export type PrintTemplateSettings = {
 	showPhoneNumber: boolean;
 	showPaymentSummary: boolean;
 	showPaymentQrCode?: boolean;
+	defaultPaperFormat?: 'Thermal58mm' | 'Thermal80mm' | 'A5' | 'A4' | string;
+	showTaxBreakdown?: boolean;
+	showTaxRegistrationNumber?: boolean;
 };

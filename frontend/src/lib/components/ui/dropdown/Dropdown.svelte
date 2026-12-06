@@ -8,6 +8,8 @@
 		class: className = '',
 		buttonClass = '',
 		name = '',
+		id,
+		required = false,
 		onchange,
 		label,
 		searchable = false,
@@ -23,6 +25,8 @@
 		class?: string;
 		buttonClass?: string;
 		name?: string;
+		id?: string;
+		required?: boolean;
 		onchange?: (val: string) => void;
 		label?: string;
 		searchable?: boolean;
@@ -136,12 +140,28 @@
 </script>
 
 <div class="relative w-full min-w-0 {className}">
-	{#if name}
+	{#if name && required}
+		<input
+			type="text"
+			{name}
+			{value}
+			required
+			tabindex="-1"
+			aria-hidden="true"
+			class="sr-only"
+			oninvalid={(e) => {
+				e.preventDefault();
+				triggerEl?.focus();
+				if (!isOpen) isOpen = true;
+			}}
+		/>
+	{:else if name}
 		<input type="hidden" {name} {value} />
 	{/if}
 
 	<button
 		bind:this={triggerEl}
+		{id}
 		type="button"
 		{disabled}
 		aria-haspopup="listbox"
@@ -151,7 +171,7 @@
 			e.stopPropagation();
 			isOpen = !isOpen;
 		}}
-		class="w-full min-w-0 flex items-center justify-between gap-1.5 border border-stone bg-white rounded-lg text-left text-primary hover:border-outline focus:ring-3 focus:ring-focus-blue/20 outline-none transition-all select-none disabled:bg-ash/50 disabled:text-overcast disabled:border-stone/60 disabled:cursor-not-allowed cursor-pointer {size === 'sm' ? 'h-8 px-2.5 py-1 text-xs font-medium' : 'h-10 px-3 py-2 text-body-sm'} {buttonClass}"
+		class="w-full min-w-0 flex items-center justify-between gap-1.5 border border-stone bg-white rounded-input text-left text-primary hover:border-outline focus:border-ink focus:ring-2 focus:ring-focus-blue/25 outline-none transition-all select-none disabled:bg-ash/50 disabled:text-overcast disabled:border-stone/60 disabled:cursor-not-allowed cursor-pointer {size === 'sm' ? 'h-8 px-2.5 py-1 text-xs font-medium' : 'h-10 px-3 py-2 text-body-sm'} {isOpen ? 'border-ink ring-2 ring-focus-blue/25' : ''} {buttonClass}"
 	>
 		<span class="truncate min-w-0">{label ?? selectedLabel}</span>
 		<span class="material-symbols-outlined shrink-0 text-secondary transition-transform duration-200 {size === 'sm' ? 'text-[16px]' : 'text-[18px]'} {isOpen ? 'rotate-180' : ''}" aria-hidden="true">

@@ -34,7 +34,10 @@ public sealed record WorkerPayrollRowDto(
     IReadOnlyList<BonusEvaluationResult> BonusBreakdown,
     decimal TotalAdjustments,
     IReadOnlyList<PayrollAdjustmentDto> Adjustments,
-    decimal FinalPayableAmount);
+    decimal FinalPayableAmount,
+    decimal PaidAmount = 0m,
+    decimal RemainingToPay = 0m,
+    bool IsPaid = false);
 
 public sealed record PayrollSummaryTotalsDto(
     int TotalFreelanceWorkers,
@@ -44,7 +47,9 @@ public sealed record PayrollSummaryTotalsDto(
     decimal TotalBaseWages,
     decimal TotalBonuses,
     decimal TotalAdjustments,
-    decimal TotalPayableAmount);
+    decimal TotalPayableAmount,
+    decimal TotalPaidAmount = 0m,
+    decimal TotalRemainingToPay = 0m);
 
 public sealed record PayrollSummaryDto(
     DateOnly From,
@@ -130,6 +135,19 @@ public sealed class PayrollCalculationService(
         var startDateTimeUtc = new DateTimeOffset(startDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var endDateTimeExclusiveUtc = new DateTimeOffset(endDate.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
 
+        var allPayouts = shopUserIds.Count == 0
+            ? new Dictionary<int, decimal>()
+            : await dbContext.PayrollPayouts
+                .AsNoTracking()
+                .Where(p => p.ShopId == shopId
+                    && shopUserIds.Contains(p.ShopUserId)
+                    && !p.IsVoided
+                    && p.PeriodStart <= endDate
+                    && p.PeriodEnd >= startDate)
+                .GroupBy(p => p.ShopUserId)
+                .Select(g => new { ShopUserId = g.Key, Paid = g.Sum(x => x.Amount) })
+                .ToDictionaryAsync(x => x.ShopUserId, x => x.Paid, cancellationToken);
+
         var workerRows = new List<WorkerPayrollRowDto>(workers.Count);
         foreach (var worker in workers)
         {
@@ -206,6 +224,9 @@ public sealed class PayrollCalculationService(
             var totalAdjustments = Math.Round(workerAdjustments.Sum(item => item.Amount), 2, MidpointRounding.AwayFromZero);
 
             var finalPayable = Math.Round(wageCalc.BaseCalculatedWage + totalBonus + totalAdjustments, 2, MidpointRounding.AwayFromZero);
+            var paidAmount = Math.Round(allPayouts.GetValueOrDefault(worker.Id, 0m), 2, MidpointRounding.AwayFromZero);
+            var remainingToPay = Math.Round(Math.Max(0m, finalPayable - paidAmount), 2, MidpointRounding.AwayFromZero);
+            var isPaid = finalPayable > 0m && remainingToPay <= 0m;
             var fullName = $"{worker.User.FirstName} {worker.User.LastName}".Trim();
             var roles = worker.Roles
                 .OrderBy(role => role.Role.Name)
@@ -231,7 +252,10 @@ public sealed class PayrollCalculationService(
                 bonusResults,
                 totalAdjustments,
                 workerAdjustments,
-                finalPayable));
+                finalPayable,
+                paidAmount,
+                remainingToPay,
+                isPaid));
         }
 
         var totals = new PayrollSummaryTotalsDto(
@@ -242,7 +266,9 @@ public sealed class PayrollCalculationService(
             Math.Round(workerRows.Sum(row => row.BaseCalculatedWage), 2, MidpointRounding.AwayFromZero),
             Math.Round(workerRows.Sum(row => row.TotalBonusAmount), 2, MidpointRounding.AwayFromZero),
             Math.Round(workerRows.Sum(row => row.TotalAdjustments), 2, MidpointRounding.AwayFromZero),
-            Math.Round(workerRows.Sum(row => row.FinalPayableAmount), 2, MidpointRounding.AwayFromZero));
+            Math.Round(workerRows.Sum(row => row.FinalPayableAmount), 2, MidpointRounding.AwayFromZero),
+            Math.Round(workerRows.Sum(row => row.PaidAmount), 2, MidpointRounding.AwayFromZero),
+            Math.Round(workerRows.Sum(row => row.RemainingToPay), 2, MidpointRounding.AwayFromZero));
 
         return new PayrollSummaryDto(
             startDate,

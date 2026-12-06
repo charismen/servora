@@ -1236,6 +1236,1305 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                     b.ToTable("service_resources", (string)null);
                 });
 
+            modelBuilder.Entity("Servora.Api.Features.Finance.CostCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsPostProfitAllocation")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_post_profit_allocation");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShopId", "Code");
+
+                    b.HasIndex("ShopId", "Name")
+                        .IsUnique();
+
+                    b.HasIndex("ShopId", "IsActive", "SortOrder");
+
+                    b.ToTable("cost_categories", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialDistributionRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AccrualProfitReference")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("accrual_profit_reference");
+
+                    b.Property<string>("BaseMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasDefaultValue("CashBasis")
+                        .HasColumnName("base_mode");
+
+                    b.Property<decimal>("CapitalReinvestmentAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("capital_reinvestment_amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal>("DistributableBaseAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("distributable_base_amount");
+
+                    b.Property<DateTimeOffset?>("ExecutedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("executed_at");
+
+                    b.Property<int?>("ExecutedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("executed_by_user_id");
+
+                    b.Property<decimal?>("ManualDistributableBaseAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("manual_distributable_base_amount");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int")
+                        .HasColumnName("month");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal>("OwnerPoolAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("owner_pool_amount");
+
+                    b.Property<decimal>("PayrollRoundingSweep")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("payroll_rounding_sweep");
+
+                    b.Property<int?>("RemainderTargetPocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("remainder_target_pocket_id");
+
+                    b.Property<decimal>("RoundingRemainderAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("rounding_remainder_amount");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("longtext")
+                        .HasColumnName("snapshot_json");
+
+                    b.Property<decimal>("StaffPayrollPaid")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("staff_payroll_paid");
+
+                    b.Property<decimal>("StaffPayrollPending")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("staff_payroll_pending");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("TotalAllocations")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("total_allocations");
+
+                    b.Property<decimal>("TotalFloatReplenishment")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("total_float_replenishment");
+
+                    b.Property<decimal>("TotalOwnerDraws")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("total_owner_draws");
+
+                    b.Property<decimal>("TotalSavingsTransfers")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("total_savings_transfers");
+
+                    b.Property<decimal>("UnallocatedFinalBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("unallocated_final_balance");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("voided_at");
+
+                    b.Property<int?>("VoidedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("voided_by_user_id");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExecutedByUserId");
+
+                    b.HasIndex("RemainderTargetPocketId");
+
+                    b.HasIndex("VoidedByUserId");
+
+                    b.HasIndex("ShopId", "Year", "Month", "Status");
+
+                    b.ToTable("financial_distribution_runs", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialDistributionRunLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("ComputedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("computed_amount");
+
+                    b.Property<int?>("CostCategoryId")
+                        .HasColumnType("int")
+                        .HasColumnName("cost_category_id");
+
+                    b.Property<int>("DistributionRunId")
+                        .HasColumnType("int")
+                        .HasColumnName("distribution_run_id");
+
+                    b.Property<decimal>("FinalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("final_amount");
+
+                    b.Property<int?>("GeneratedTransactionId")
+                        .HasColumnType("int")
+                        .HasColumnName("generated_transaction_id");
+
+                    b.Property<bool>("IsOverridden")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_overridden");
+
+                    b.Property<bool>("IsSkipped")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_skipped");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("LineKind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("line_kind");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<int?>("OwnerId")
+                        .HasColumnType("int")
+                        .HasColumnName("owner_id");
+
+                    b.Property<decimal>("RoundingAdjustment")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("rounding_adjustment");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<int?>("SourcePocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("source_pocket_id");
+
+                    b.Property<int?>("SourceRuleId")
+                        .HasColumnType("int")
+                        .HasColumnName("source_rule_id");
+
+                    b.Property<int?>("TargetPocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("target_pocket_id");
+
+                    b.Property<string>("TransferGroupKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("transfer_group_key");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CostCategoryId");
+
+                    b.HasIndex("DistributionRunId");
+
+                    b.HasIndex("GeneratedTransactionId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("SourcePocketId");
+
+                    b.HasIndex("SourceRuleId");
+
+                    b.HasIndex("TargetPocketId");
+
+                    b.HasIndex("ShopId", "DistributionRunId", "SortOrder");
+
+                    b.ToTable("financial_distribution_run_lines", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialMonthClosure", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("ClosedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("closed_at");
+
+                    b.Property<int>("ClosedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("closed_by_user_id");
+
+                    b.Property<decimal>("ClosingTotalBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("closing_total_balance");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int")
+                        .HasColumnName("month");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal>("OpeningTotalBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("opening_total_balance");
+
+                    b.Property<string>("ReopenReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("reopen_reason");
+
+                    b.Property<DateTimeOffset?>("ReopenedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("reopened_at");
+
+                    b.Property<int?>("ReopenedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("reopened_by_user_id");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("longtext")
+                        .HasColumnName("snapshot_json");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("TotalInflows")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("total_inflows");
+
+                    b.Property<decimal>("TotalOutflows")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("total_outflows");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClosedByUserId");
+
+                    b.HasIndex("ReopenedByUserId");
+
+                    b.HasIndex("ShopId", "Year", "Month")
+                        .IsUnique();
+
+                    b.ToTable("financial_month_closures", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialPocket", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountGroup")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)")
+                        .HasColumnName("account_group");
+
+                    b.Property<bool>("AllowForSalesPayments")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("allow_for_sales_payments");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("archived_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal?>("DefaultFeePercent")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("decimal(7,4)")
+                        .HasColumnName("default_fee_percent");
+
+                    b.Property<decimal?>("DefaultFixedFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("default_fixed_fee");
+
+                    b.Property<int?>("DefaultSettlementPocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("default_settlement_pocket_id");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsOperationalFloat")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_operational_float");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal>("OpeningBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("opening_balance");
+
+                    b.Property<string>("PocketType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("pocket_type");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<decimal?>("TargetFloatBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("target_float_balance");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefaultSettlementPocketId");
+
+                    b.HasIndex("ShopId", "AccountGroup");
+
+                    b.HasIndex("ShopId", "Name")
+                        .IsUnique();
+
+                    b.HasIndex("ShopId", "IsActive", "SortOrder");
+
+                    b.ToTable("financial_pockets", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<int?>("AssetId")
+                        .HasColumnType("int")
+                        .HasColumnName("asset_id");
+
+                    b.Property<int?>("CostCategoryId")
+                        .HasColumnType("int")
+                        .HasColumnName("cost_category_id");
+
+                    b.Property<string>("CounterpartyName")
+                        .HasMaxLength(180)
+                        .HasColumnType("varchar(180)")
+                        .HasColumnName("counterparty_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)")
+                        .HasColumnName("direction");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("discount_amount");
+
+                    b.Property<int?>("DistributionOwnerId")
+                        .HasColumnType("int")
+                        .HasColumnName("distribution_owner_id");
+
+                    b.Property<int?>("DistributionRunId")
+                        .HasColumnType("int")
+                        .HasColumnName("distribution_run_id");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("external_reference");
+
+                    b.Property<bool>("IsReconciled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_reconciled");
+
+                    b.Property<bool>("IsVoided")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_voided");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("net_amount");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<int?>("PaymentRecordId")
+                        .HasColumnType("int")
+                        .HasColumnName("payment_record_id");
+
+                    b.Property<int?>("PayrollPayoutId")
+                        .HasColumnType("int")
+                        .HasColumnName("payroll_payout_id");
+
+                    b.Property<int>("PocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("pocket_id");
+
+                    b.Property<DateTimeOffset?>("ReconciledAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("reconciled_at");
+
+                    b.Property<int?>("ReconciledByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("reconciled_by_user_id");
+
+                    b.Property<string>("ReferenceNumber")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("reference_number");
+
+                    b.Property<int?>("ServiceTicketId")
+                        .HasColumnType("int")
+                        .HasColumnName("service_ticket_id");
+
+                    b.Property<decimal>("ShippingAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("shipping_amount");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<decimal>("SubtotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("subtotal_amount");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<string>("TaxCalculationMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("Exclusive")
+                        .HasColumnName("tax_calculation_mode");
+
+                    b.Property<int?>("TaxRateId")
+                        .HasColumnType("int")
+                        .HasColumnName("tax_rate_id");
+
+                    b.Property<string>("TaxRateNameSnapshot")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)")
+                        .HasColumnName("tax_rate_name_snapshot");
+
+                    b.Property<decimal>("TaxRatePercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasColumnName("tax_rate_percent");
+
+                    b.Property<DateTimeOffset>("TransactionDate")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("transaction_date");
+
+                    b.Property<string>("TransactionNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("transaction_number");
+
+                    b.Property<string>("TransferGroupKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("transfer_group_key");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("voided_at");
+
+                    b.Property<int?>("VoidedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("voided_by_user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("CostCategoryId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("DistributionOwnerId");
+
+                    b.HasIndex("DistributionRunId");
+
+                    b.HasIndex("PaymentRecordId");
+
+                    b.HasIndex("PayrollPayoutId");
+
+                    b.HasIndex("PocketId");
+
+                    b.HasIndex("ReconciledByUserId");
+
+                    b.HasIndex("ServiceTicketId");
+
+                    b.HasIndex("TaxRateId");
+
+                    b.HasIndex("VoidedByUserId");
+
+                    b.HasIndex("ShopId", "DistributionRunId");
+
+                    b.HasIndex("ShopId", "PaymentRecordId");
+
+                    b.HasIndex("ShopId", "TransactionNumber")
+                        .IsUnique();
+
+                    b.HasIndex("ShopId", "TransferGroupKey");
+
+                    b.HasIndex("ShopId", "IsReconciled", "TransactionDate");
+
+                    b.HasIndex("ShopId", "TransactionDate", "IsVoided");
+
+                    b.HasIndex("ShopId", "Type", "TransactionDate");
+
+                    b.HasIndex("ShopId", "PocketId", "IsVoided", "TransactionDate");
+
+                    b.ToTable("financial_transactions", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialTransactionItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("CostPriceSnapshot")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("cost_price_snapshot");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("varchar(250)")
+                        .HasColumnName("description");
+
+                    b.Property<int>("FinancialTransactionId")
+                        .HasColumnType("int")
+                        .HasColumnName("financial_transaction_id");
+
+                    b.Property<int?>("InventoryItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("inventory_item_id");
+
+                    b.Property<int?>("InventoryMovementId")
+                        .HasColumnType("int")
+                        .HasColumnName("inventory_movement_id");
+
+                    b.Property<bool>("IsTaxExempt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_tax_exempt");
+
+                    b.Property<decimal>("LineTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("line_total");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinancialTransactionId");
+
+                    b.HasIndex("InventoryItemId");
+
+                    b.HasIndex("InventoryMovementId");
+
+                    b.HasIndex("ShopId", "FinancialTransactionId");
+
+                    b.HasIndex("ShopId", "InventoryItemId");
+
+                    b.ToTable("financial_transaction_items", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.PayrollPayout", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<bool>("IsVoided")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_voided");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset>("PaidAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("paid_at");
+
+                    b.Property<DateOnly>("PeriodEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("period_end");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date")
+                        .HasColumnName("period_start");
+
+                    b.Property<int>("PocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("pocket_id");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<int>("ShopUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_user_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("voided_at");
+
+                    b.Property<int?>("VoidedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("voided_by_user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("PocketId");
+
+                    b.HasIndex("ShopUserId");
+
+                    b.HasIndex("VoidedByUserId");
+
+                    b.HasIndex("ShopId", "PaidAt", "IsVoided");
+
+                    b.HasIndex("ShopId", "ShopUserId", "PeriodStart", "PeriodEnd", "IsVoided");
+
+                    b.ToTable("payroll_payouts", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.ProfitDistributionConfig", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BaseMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasDefaultValue("CashBasis")
+                        .HasColumnName("base_mode");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DefaultOwnerRoundingMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("default_owner_rounding_mode");
+
+                    b.Property<decimal>("DefaultOwnerRoundingUnit")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(1000m)
+                        .HasColumnName("default_owner_rounding_unit");
+
+                    b.Property<int?>("DefaultSourcePocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("default_source_pocket_id");
+
+                    b.Property<bool>("IncludePendingPayroll")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("include_pending_payroll");
+
+                    b.Property<int?>("RemainderTargetPocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("remainder_target_pocket_id");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<bool>("WarnCashExceedsAccrual")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("warn_cash_exceeds_accrual");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefaultSourcePocketId");
+
+                    b.HasIndex("RemainderTargetPocketId");
+
+                    b.HasIndex("ShopId")
+                        .IsUnique();
+
+                    b.ToTable("profit_distribution_configs", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.ProfitDistributionOwner", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("DefaultSourcePocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("default_source_pocket_id");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("display_name");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("RoundingMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("rounding_mode");
+
+                    b.Property<decimal>("RoundingUnit")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(1000m)
+                        .HasColumnName("rounding_unit");
+
+                    b.Property<decimal>("SharePercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasColumnName("share_percent");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<int?>("ShopUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_user_id");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefaultSourcePocketId");
+
+                    b.HasIndex("ShopUserId");
+
+                    b.HasIndex("ShopId", "IsActive", "SortOrder");
+
+                    b.ToTable("profit_distribution_owners", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.ProfitDistributionRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("action_type");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("code");
+
+                    b.Property<int?>("CostCategoryId")
+                        .HasColumnType("int")
+                        .HasColumnName("cost_category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("DefaultSourcePocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("default_source_pocket_id");
+
+                    b.Property<decimal?>("FixedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("fixed_amount");
+
+                    b.Property<string>("HeadcountSource")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("headcount_source");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<int?>("ManualHeadcount")
+                        .HasColumnType("int")
+                        .HasColumnName("manual_headcount");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("name");
+
+                    b.Property<decimal?>("Percentage")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasColumnName("percentage");
+
+                    b.Property<string>("RoundingMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("rounding_mode");
+
+                    b.Property<decimal>("RoundingUnit")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("rounding_unit");
+
+                    b.Property<string>("RuleType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("rule_type");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<int?>("TargetPocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("target_pocket_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CostCategoryId");
+
+                    b.HasIndex("DefaultSourcePocketId");
+
+                    b.HasIndex("TargetPocketId");
+
+                    b.HasIndex("ShopId", "Name")
+                        .IsUnique();
+
+                    b.HasIndex("ShopId", "IsActive", "SortOrder");
+
+                    b.ToTable("profit_distribution_rules", (string)null);
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.TaxRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)")
+                        .HasColumnName("name");
+
+                    b.Property<decimal>("RatePercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasColumnName("rate_percent");
+
+                    b.Property<int>("ShopId")
+                        .HasColumnType("int")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("TaxType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("tax_type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShopId", "Name")
+                        .IsUnique();
+
+                    b.HasIndex("ShopId", "IsActive", "SortOrder");
+
+                    b.ToTable("tax_rates", (string)null);
+                });
+
             modelBuilder.Entity("Servora.Api.Features.Identity.Permissions.Permission", b =>
                 {
                     b.Property<int>("Id")
@@ -1875,6 +3174,10 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("FinancialTransactionId")
+                        .HasColumnType("int")
+                        .HasColumnName("financial_transaction_id");
+
                     b.Property<int>("InventoryItemId")
                         .HasColumnType("int");
 
@@ -1907,6 +3210,8 @@ namespace Servora.Api.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FinancialTransactionId");
+
                     b.HasIndex("InventoryItemId");
 
                     b.HasIndex("ServiceTicketId");
@@ -1935,6 +3240,12 @@ namespace Servora.Api.Infrastructure.Data.Migrations
 
                     b.Property<int>("InventoryItemId")
                         .HasColumnType("int");
+
+                    b.Property<bool>("IsTaxExempt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_tax_exempt");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
@@ -3021,6 +4332,10 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("require_phone_verification_for_public_payment");
 
+                    b.Property<int?>("SettlementPocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("settlement_pocket_id");
+
                     b.Property<int>("ShopId")
                         .HasColumnType("int")
                         .HasColumnName("workspace_id");
@@ -3045,6 +4360,8 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasColumnName("webhook_token");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SettlementPocketId");
 
                     b.HasIndex("ShopId")
                         .IsUnique();
@@ -3630,6 +4947,10 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)");
 
+                    b.Property<int?>("FinancialPocketId")
+                        .HasColumnType("int")
+                        .HasColumnName("financial_pocket_id");
+
                     b.Property<bool>("IsVoided")
                         .HasColumnType("tinyint(1)");
 
@@ -3682,6 +5003,8 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FinancialPocketId");
 
                     b.HasIndex("ServiceTicketId");
 
@@ -3762,16 +5085,14 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasColumnType("varchar(300)");
 
                     b.Property<string>("Diagnosis")
-                        .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)");
+                        .HasColumnType("text");
 
                     b.Property<decimal>("DiscountAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("DispatchNotes")
-                        .HasMaxLength(1000)
-                        .HasColumnType("varchar(1000)")
+                        .HasColumnType("text")
                         .HasColumnName("dispatch_notes");
 
                     b.Property<string>("DispatchStatus")
@@ -3787,8 +5108,7 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasColumnType("varchar(120)");
 
                     b.Property<string>("InitialDiagnosis")
-                        .HasMaxLength(2000)
-                        .HasColumnType("varchar(2000)");
+                        .HasColumnType("text");
 
                     b.Property<bool>("IsInternalWorkOrder")
                         .ValueGeneratedOnAdd()
@@ -3838,8 +5158,7 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasColumnType("varchar(80)");
 
                     b.Property<string>("RepairNotes")
-                        .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)");
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("ScheduledVisitEnd")
                         .HasColumnType("datetime(6)")
@@ -3889,6 +5208,33 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                     b.Property<int>("StatusId")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<string>("TaxCalculationMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("Exclusive")
+                        .HasColumnName("tax_calculation_mode");
+
+                    b.Property<int?>("TaxRateId")
+                        .HasColumnType("int")
+                        .HasColumnName("tax_rate_id");
+
+                    b.Property<string>("TaxRateNameSnapshot")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)")
+                        .HasColumnName("tax_rate_name_snapshot");
+
+                    b.Property<decimal>("TaxRatePercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasColumnName("tax_rate_percent");
+
                     b.Property<string>("TicketNumber")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -3910,8 +5256,7 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasColumnName("visit_started_at");
 
                     b.Property<string>("WarrantyTerms")
-                        .HasMaxLength(1000)
-                        .HasColumnType("varchar(1000)");
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("WarrantyUntil")
                         .HasColumnType("datetime(6)");
@@ -3934,6 +5279,8 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                     b.HasIndex("SiteLocationId");
 
                     b.HasIndex("StatusId");
+
+                    b.HasIndex("TaxRateId");
 
                     b.HasIndex("ShopId", "IdempotencyKey")
                         .IsUnique();
@@ -4215,6 +5562,12 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                     b.Property<bool>("IsInternalOnly")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool>("IsTaxExempt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_tax_exempt");
+
                     b.Property<string>("ItemType")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -4368,6 +5721,14 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)")
                         .HasColumnName("address");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)")
+                        .HasDefaultValue("ID")
+                        .HasColumnName("country_code");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetime(6)")
@@ -4906,6 +6267,425 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                     b.Navigation("Shop");
                 });
 
+            modelBuilder.Entity("Servora.Api.Features.Finance.CostCategory", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Shop");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialDistributionRun", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "ExecutedByUser")
+                        .WithMany()
+                        .HasForeignKey("ExecutedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "RemainderTargetPocket")
+                        .WithMany()
+                        .HasForeignKey("RemainderTargetPocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "VoidedByUser")
+                        .WithMany()
+                        .HasForeignKey("VoidedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ExecutedByUser");
+
+                    b.Navigation("RemainderTargetPocket");
+
+                    b.Navigation("Shop");
+
+                    b.Navigation("VoidedByUser");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialDistributionRunLine", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Finance.CostCategory", "CostCategory")
+                        .WithMany()
+                        .HasForeignKey("CostCategoryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialDistributionRun", "DistributionRun")
+                        .WithMany("Lines")
+                        .HasForeignKey("DistributionRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialTransaction", "GeneratedTransaction")
+                        .WithMany()
+                        .HasForeignKey("GeneratedTransactionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.ProfitDistributionOwner", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "SourcePocket")
+                        .WithMany()
+                        .HasForeignKey("SourcePocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.ProfitDistributionRule", "SourceRule")
+                        .WithMany()
+                        .HasForeignKey("SourceRuleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "TargetPocket")
+                        .WithMany()
+                        .HasForeignKey("TargetPocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CostCategory");
+
+                    b.Navigation("DistributionRun");
+
+                    b.Navigation("GeneratedTransaction");
+
+                    b.Navigation("Owner");
+
+                    b.Navigation("Shop");
+
+                    b.Navigation("SourcePocket");
+
+                    b.Navigation("SourceRule");
+
+                    b.Navigation("TargetPocket");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialMonthClosure", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "ClosedByUser")
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "ReopenedByUser")
+                        .WithMany()
+                        .HasForeignKey("ReopenedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ClosedByUser");
+
+                    b.Navigation("ReopenedByUser");
+
+                    b.Navigation("Shop");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialPocket", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "DefaultSettlementPocket")
+                        .WithMany()
+                        .HasForeignKey("DefaultSettlementPocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DefaultSettlementPocket");
+
+                    b.Navigation("Shop");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialTransaction", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.CostCategory", "CostCategory")
+                        .WithMany()
+                        .HasForeignKey("CostCategoryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Customers.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.ProfitDistributionOwner", "DistributionOwner")
+                        .WithMany()
+                        .HasForeignKey("DistributionOwnerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialDistributionRun", "DistributionRun")
+                        .WithMany()
+                        .HasForeignKey("DistributionRunId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.ServiceTickets.PaymentRecord", "PaymentRecord")
+                        .WithMany()
+                        .HasForeignKey("PaymentRecordId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.PayrollPayout", "PayrollPayout")
+                        .WithMany()
+                        .HasForeignKey("PayrollPayoutId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "Pocket")
+                        .WithMany()
+                        .HasForeignKey("PocketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "ReconciledByUser")
+                        .WithMany()
+                        .HasForeignKey("ReconciledByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.ServiceTickets.ServiceTicket", "ServiceTicket")
+                        .WithMany()
+                        .HasForeignKey("ServiceTicketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Finance.TaxRate", "TaxRate")
+                        .WithMany()
+                        .HasForeignKey("TaxRateId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "VoidedByUser")
+                        .WithMany()
+                        .HasForeignKey("VoidedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("CostCategory");
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("DistributionOwner");
+
+                    b.Navigation("DistributionRun");
+
+                    b.Navigation("PaymentRecord");
+
+                    b.Navigation("PayrollPayout");
+
+                    b.Navigation("Pocket");
+
+                    b.Navigation("ReconciledByUser");
+
+                    b.Navigation("ServiceTicket");
+
+                    b.Navigation("Shop");
+
+                    b.Navigation("TaxRate");
+
+                    b.Navigation("VoidedByUser");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialTransactionItem", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Finance.FinancialTransaction", "FinancialTransaction")
+                        .WithMany("Items")
+                        .HasForeignKey("FinancialTransactionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Inventory.InventoryItem", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Inventory.InventoryMovement", "InventoryMovement")
+                        .WithMany()
+                        .HasForeignKey("InventoryMovementId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FinancialTransaction");
+
+                    b.Navigation("InventoryItem");
+
+                    b.Navigation("InventoryMovement");
+
+                    b.Navigation("Shop");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.PayrollPayout", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "Pocket")
+                        .WithMany()
+                        .HasForeignKey("PocketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Shops.ShopUser", "ShopUser")
+                        .WithMany()
+                        .HasForeignKey("ShopUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Identity.Users.ApplicationUser", "VoidedByUser")
+                        .WithMany()
+                        .HasForeignKey("VoidedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Pocket");
+
+                    b.Navigation("Shop");
+
+                    b.Navigation("ShopUser");
+
+                    b.Navigation("VoidedByUser");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.ProfitDistributionConfig", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "DefaultSourcePocket")
+                        .WithMany()
+                        .HasForeignKey("DefaultSourcePocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "RemainderTargetPocket")
+                        .WithMany()
+                        .HasForeignKey("RemainderTargetPocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DefaultSourcePocket");
+
+                    b.Navigation("RemainderTargetPocket");
+
+                    b.Navigation("Shop");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.ProfitDistributionOwner", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "DefaultSourcePocket")
+                        .WithMany()
+                        .HasForeignKey("DefaultSourcePocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Shops.ShopUser", "ShopUser")
+                        .WithMany()
+                        .HasForeignKey("ShopUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("DefaultSourcePocket");
+
+                    b.Navigation("Shop");
+
+                    b.Navigation("ShopUser");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.ProfitDistributionRule", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Finance.CostCategory", "CostCategory")
+                        .WithMany()
+                        .HasForeignKey("CostCategoryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "DefaultSourcePocket")
+                        .WithMany()
+                        .HasForeignKey("DefaultSourcePocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "TargetPocket")
+                        .WithMany()
+                        .HasForeignKey("TargetPocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CostCategory");
+
+                    b.Navigation("DefaultSourcePocket");
+
+                    b.Navigation("Shop");
+
+                    b.Navigation("TargetPocket");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.TaxRate", b =>
+                {
+                    b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Shop");
+                });
+
             modelBuilder.Entity("Servora.Api.Features.Identity.Permissions.RolePermission", b =>
                 {
                     b.HasOne("Servora.Api.Features.Identity.Permissions.Permission", "Permission")
@@ -5029,6 +6809,11 @@ namespace Servora.Api.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Servora.Api.Features.Inventory.InventoryMovement", b =>
                 {
+                    b.HasOne("Servora.Api.Features.Finance.FinancialTransaction", "FinancialTransaction")
+                        .WithMany()
+                        .HasForeignKey("FinancialTransactionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Servora.Api.Features.Inventory.InventoryItem", "InventoryItem")
                         .WithMany()
                         .HasForeignKey("InventoryItemId")
@@ -5050,6 +6835,8 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("TicketInventoryUsageId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("FinancialTransaction");
 
                     b.Navigation("InventoryItem");
 
@@ -5277,11 +7064,18 @@ namespace Servora.Api.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Servora.Api.Features.Payments.WorkspacePaymentGateway", b =>
                 {
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "SettlementPocket")
+                        .WithMany()
+                        .HasForeignKey("SettlementPocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Servora.Api.Features.Shops.Shop", "Shop")
                         .WithMany()
                         .HasForeignKey("ShopId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("SettlementPocket");
 
                     b.Navigation("Shop");
                 });
@@ -5479,6 +7273,11 @@ namespace Servora.Api.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Servora.Api.Features.ServiceTickets.PaymentRecord", b =>
                 {
+                    b.HasOne("Servora.Api.Features.Finance.FinancialPocket", "FinancialPocket")
+                        .WithMany()
+                        .HasForeignKey("FinancialPocketId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Servora.Api.Features.ServiceTickets.ServiceTicket", "ServiceTicket")
                         .WithMany()
                         .HasForeignKey("ServiceTicketId")
@@ -5494,6 +7293,8 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("VoidedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("FinancialPocket");
 
                     b.Navigation("ServiceTicket");
 
@@ -5548,6 +7349,11 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Servora.Api.Features.Finance.TaxRate", "TaxRate")
+                        .WithMany()
+                        .HasForeignKey("TaxRateId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("AssignedTechnicianUser");
 
                     b.Navigation("Customer");
@@ -5563,6 +7369,8 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                     b.Navigation("SiteLocation");
 
                     b.Navigation("Status");
+
+                    b.Navigation("TaxRate");
                 });
 
             modelBuilder.Entity("Servora.Api.Features.ServiceTickets.ServiceTicketAccessory", b =>
@@ -5801,6 +7609,16 @@ namespace Servora.Api.Infrastructure.Data.Migrations
                     b.Navigation("CustodyLogs");
 
                     b.Navigation("MaintenanceLogs");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialDistributionRun", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Servora.Api.Features.Finance.FinancialTransaction", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Servora.Api.Features.Identity.Roles.ApplicationRole", b =>

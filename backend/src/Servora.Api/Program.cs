@@ -6,6 +6,7 @@ using Servora.Api.Features.Blueprints;
 using Servora.Api.Features.Customers;
 using Servora.Api.Features.Devices;
 using Servora.Api.Features.Dispatch;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Maintenance;
 using Servora.Api.Features.Payments;
 using Servora.Api.Features.Organizations;
@@ -380,6 +381,9 @@ PayrollEndpoints.MapEndpoint(versionedGroup);
 BonusTaskDefinitionEndpoints.MapEndpoint(versionedGroup);
 CompensationTemplateEndpoints.MapEndpoint(versionedGroup);
 AssetEndpoints.MapEndpoint(versionedGroup);
+TaxRateEndpoints.MapEndpoint(versionedGroup);
+FinanceEndpoints.MapEndpoint(versionedGroup);
+ProfitDistributionEndpoints.MapEndpoint(versionedGroup);
 
 app.MapHub<Servora.Api.Infrastructure.Notifications.NotificationHub>("/hubs/notifications");
 

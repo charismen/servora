@@ -29,7 +29,14 @@ public sealed record ShopProfileSettings(
     string OperationalTimeZone,
     string? LogoUrl,
     DateTimeOffset? UpdatedAt = null,
-    string InventoryDefaultTaxMode = "Percentage");
+    string InventoryDefaultTaxMode = "Percentage",
+    string CountryCode = "ID",
+    bool TaxEnabled = false,
+    string TaxLabel = "PPN",
+    string TaxRegistrationNumber = "",
+    string DefaultTaxCalculationMode = "Exclusive",
+    int? DefaultSalesTaxRateId = null,
+    int? DefaultPurchaseTaxRateId = null);
 
 public static class ShopProfileSettingKeys
 {
@@ -60,6 +67,13 @@ public static class ShopProfileSettingKeys
     public const string OperationalRequiredWorkingDaysPerMonth = "Operations.RequiredWorkingDaysPerMonth";
     public const string OperationalDefaultBreakMinutes = "Operations.DefaultBreakMinutes";
     public const string OperationalTimeZone = "Operations.TimeZone";
+    public const string CountryCode = "ShopProfile.CountryCode";
+    public const string TaxEnabled = "Tax.Enabled";
+    public const string TaxLabel = "Tax.Label";
+    public const string TaxRegistrationNumber = "Tax.RegistrationNumber";
+    public const string DefaultTaxCalculationMode = "Tax.DefaultCalculationMode";
+    public const string DefaultSalesTaxRateId = "Tax.DefaultSalesRateId";
+    public const string DefaultPurchaseTaxRateId = "Tax.DefaultPurchaseRateId";
 
     private static readonly Dictionary<string, string> _defaults = new()
     {
@@ -89,7 +103,14 @@ public static class ShopProfileSettingKeys
         [OperationalRequiredWorkingDaysPerWeek] = "6",
         [OperationalRequiredWorkingDaysPerMonth] = "26",
         [OperationalDefaultBreakMinutes] = "60",
-        [OperationalTimeZone] = ShopTimeZoneHelper.DefaultTimeZoneId
+        [OperationalTimeZone] = ShopTimeZoneHelper.DefaultTimeZoneId,
+        [CountryCode] = "ID",
+        [TaxEnabled] = "false",
+        [TaxLabel] = "PPN",
+        [TaxRegistrationNumber] = "",
+        [DefaultTaxCalculationMode] = "Exclusive",
+        [DefaultSalesTaxRateId] = "",
+        [DefaultPurchaseTaxRateId] = ""
     };
 
     public static IReadOnlyDictionary<string, string> Defaults => _defaults;

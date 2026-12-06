@@ -3,6 +3,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import CurrencyInput from '$lib/components/CurrencyInput.svelte';
 	import DatePicker from '$lib/components/ui/date-picker/DatePicker.svelte';
+	import Dropdown from '$lib/components/ui/dropdown/Dropdown.svelte';
 	import { can, permissions } from '$lib/auth/permissions';
 	import { createTranslator, formatCurrency, formatDate } from '$lib/i18n';
 	import type { AssetCategory, AssetListItem } from '$lib/types/assets';
@@ -19,6 +20,11 @@
 	let showNewModal = $state(false);
 	let showCategoriesModal = $state(false);
 	let editingCategory = $state<AssetCategory | null>(null);
+	let recordAssetExpense = $state(false);
+	let assetExpensePocketId = $state('');
+	let assetExpenseCategoryId = $state('');
+	const activePockets = $derived((data.pockets ?? []).filter((p) => p.isActive && !p.archivedAt));
+	const activeCostCategories = $derived((data.costCategories ?? []).filter((c) => c.isActive));
 
 	// Form auto-fill on category select
 	let selectedCategoryId = $state<number | null>(null);
@@ -922,6 +928,42 @@
 								class="w-full border border-stone rounded-md px-3 py-2 text-body-sm focus:outline-none focus:border-primary"
 							></textarea>
 						</div>
+
+						{#if activePockets.length > 0}
+							<div class="sm:col-span-2 rounded-xl border border-stone bg-ash/30 p-3 space-y-2.5">
+								<label class="flex items-center gap-2 text-body-sm font-medium text-ink cursor-pointer">
+									<input type="checkbox" name="recordAsExpense" bind:checked={recordAssetExpense} class="rounded border-stone text-primary" />
+									<span>{t('assets.create.recordAsExpense')}</span>
+								</label>
+								{#if recordAssetExpense}
+									<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+										<div>
+											<label for="asset-expense-pocket" class="font-label-caps block text-[10px] font-bold uppercase tracking-wider text-secondary mb-1">{t('assets.create.expenseAccount')} *</label>
+											<Dropdown
+												id="asset-expense-pocket"
+												name="pocketId"
+												size="sm"
+												required={true}
+												bind:value={assetExpensePocketId}
+												options={[{ value: '', label: t('finance.fields.account') }, ...activePockets.map((p) => ({ value: String(p.id), label: p.name }))]}
+												buttonClass="!h-9"
+											/>
+										</div>
+										<div>
+											<label for="asset-expense-cat" class="font-label-caps block text-[10px] font-bold uppercase tracking-wider text-secondary mb-1">{t('assets.create.expenseCategory')}</label>
+											<Dropdown
+												id="asset-expense-cat"
+												name="costCategoryId"
+												size="sm"
+												bind:value={assetExpenseCategoryId}
+												options={[{ value: '', label: '—' }, ...activeCostCategories.map((c) => ({ value: String(c.id), label: c.name }))]}
+												buttonClass="!h-9"
+											/>
+										</div>
+									</div>
+								{/if}
+							</div>
+						{/if}
 					</div>
 				</div>
 			</form>

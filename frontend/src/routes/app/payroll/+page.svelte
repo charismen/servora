@@ -9,12 +9,25 @@
 	import { createTranslator, formatCurrency } from '$lib/i18n';
 	import { fade } from 'svelte/transition';
 	import type { WorkerPayrollRow, BonusEvaluationResult } from '$lib/types/payroll';
+	import { getCurrencySymbol } from '$lib/utils/currency';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	const t = $derived(createTranslator(data.locale));
 	const canManage = $derived(can(data.user.permissions, permissions.payrollManage));
 	const currencyCode = $derived(data.shopProfile?.currencyCode ?? 'IDR');
+	const activePockets = $derived((data.pockets ?? []).filter((p) => p.isActive && !p.archivedAt));
+	let payoutModalWorker = $state<WorkerPayrollRow | null>(null);
+	let payoutPocketId = $state('');
+	let payoutAmount = $state<number | string>(0);
+	let payoutNotes = $state('');
+
+	function openPayoutModal(worker: WorkerPayrollRow) {
+		payoutModalWorker = worker;
+		payoutPocketId = activePockets[0] ? String(activePockets[0].id) : '';
+		payoutAmount = worker.remainingToPay ?? worker.finalPayableAmount;
+		payoutNotes = '';
+	}
 
 	let filterCycle = $state<'weekly' | 'monthly'>('monthly');
 	let filterFrom = $state('');
@@ -535,16 +548,45 @@
 							</td>
 
 							<!-- Final Total Payable -->
-							<td class="px-md py-4 w-[130px] min-w-[120px] text-right whitespace-nowrap">
+							<td class="px-md py-4 w-[160px] min-w-[140px] text-right whitespace-nowrap">
 								<div class="font-mono tabular-nums text-base font-bold text-ink">
 									{formatCurrency(worker.finalPayableAmount, data.locale, currencyCode)}
+								</div>
+								{#if (worker.paidAmount ?? 0) > 0 || worker.isPaid}
+									<div class="mt-1 text-[11px] font-mono text-emerald-700">
+										{t('payroll.paidAmount')}: {formatCurrency(worker.paidAmount ?? 0, data.locale, currencyCode)}
+									</div>
+								{/if}
+								{#if (worker.remainingToPay ?? 0) > 0 && (worker.paidAmount ?? 0) > 0}
+									<div class="text-[11px] font-mono text-amber-700">
+										{t('payroll.remainingToPay')}: {formatCurrency(worker.remainingToPay ?? 0, data.locale, currencyCode)}
+									</div>
+								{/if}
+								<div class="mt-1">
+									{#if worker.isPaid}
+										<span class="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">{t('payroll.statusPaid')}</span>
+									{:else if (worker.paidAmount ?? 0) > 0}
+										<span class="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">{t('payroll.statusPartial')}</span>
+									{:else}
+										<span class="rounded bg-ash border border-stone px-1.5 py-0.5 text-[10px] font-medium text-secondary">{t('payroll.statusUnpaid')}</span>
+									{/if}
 								</div>
 							</td>
 
 							<!-- Actions -->
-							<td class="px-md py-4 w-[110px] min-w-[100px] text-right whitespace-nowrap">
+							<td class="px-md py-4 w-[140px] min-w-[120px] text-right whitespace-nowrap space-y-1.5">
+								{#if canManage && activePockets.length > 0 && (worker.remainingToPay ?? worker.finalPayableAmount) > 0 && !worker.isPaid}
+									<button
+										type="button"
+										onclick={() => openPayoutModal(worker)}
+										class="inline-flex h-8 w-full justify-center items-center gap-1 rounded-button bg-primary px-3 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+									>
+										<span class="material-symbols-outlined text-[14px]">payments</span>
+										<span>{t('payroll.payStaffBtn')}</span>
+									</button>
+								{/if}
 								<a
-									class="inline-flex h-8 items-center gap-1.5 rounded-button border border-stone bg-white px-3 text-xs font-semibold text-ink hover:bg-ash transition-colors shadow-2xs"
+									class="inline-flex h-8 w-full justify-center items-center gap-1.5 rounded-button border border-stone bg-white px-3 text-xs font-semibold text-ink hover:bg-ash transition-colors shadow-2xs"
 									href={`/app/payroll/${worker.userId}/slip?from=${filterFrom}&to=${filterTo}&cycle=${filterCycle}`}
 								>
 									<span class="material-symbols-outlined text-[15px]">print</span>
@@ -617,7 +659,157 @@
 			</table>
 		</div>
 	</div>
+
+	{#if (data.payouts ?? []).length > 0}
+		<div data-bento class="rounded-xl border border-stone bg-white p-5 shadow-2xs space-y-3">
+			<h3 class="font-subheading text-subheading font-semibold text-ink m-0">{t('payroll.payoutHistoryTitle')}</h3>
+			<div class="overflow-x-auto">
+				<table class="w-full text-left text-body-sm">
+					<thead class="border-b border-stone text-caption uppercase text-secondary">
+						<tr>
+							<th class="py-2 pr-3">{t('payroll.colWorker')}</th>
+							<th class="py-2 pr-3">{t('finance.fields.account')}</th>
+							<th class="py-2 pr-3 text-right">{t('payroll.payoutAmount')}</th>
+							<th class="py-2 pr-3">{t('finance.table.date')}</th>
+							<th class="py-2 text-right">{t('payroll.colActions')}</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-stone/60">
+						{#each data.payouts as payout (payout.id)}
+							<tr class={payout.isVoided ? 'opacity-50 line-through' : ''}>
+								<td class="py-2.5 pr-3 font-medium text-ink">{payout.workerName}</td>
+								<td class="py-2.5 pr-3 text-secondary">{payout.pocketName}</td>
+								<td class="py-2.5 pr-3 text-right font-mono tabular-nums font-semibold text-ink">
+									{formatCurrency(payout.amount, data.locale, currencyCode)}
+								</td>
+								<td class="py-2.5 pr-3 text-caption text-secondary font-mono">{payout.paidAt.slice(0, 10)}</td>
+								<td class="py-2.5 text-right">
+									{#if canManage && !payout.isVoided}
+										<form method="POST" action="?/voidPayout" use:enhance class="inline">
+											<input type="hidden" name="id" value={payout.id} />
+											<button type="submit" class="text-caption font-medium text-rose-700 hover:underline cursor-pointer">
+												{t('payroll.voidPayoutBtn')}
+											</button>
+										</form>
+									{/if}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	{/if}
 </div>
+
+{#if payoutModalWorker}
+	<div
+		transition:fade={{ duration: 150 }}
+		class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto"
+		role="presentation"
+		onclick={(e) => {
+			if (e.target === e.currentTarget) payoutModalWorker = null;
+		}}
+	>
+		<div
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="payout-modal-title"
+			class="w-[min(460px,calc(100vw-2rem))] rounded-2xl bg-white border border-stone shadow-2xl overflow-hidden my-auto"
+		>
+			<form
+				method="POST"
+				action="?/recordPayout"
+				use:enhance={() => {
+					return async ({ result, update }) => {
+						if (result.type === 'success') payoutModalWorker = null;
+						await update();
+					};
+				}}
+			>
+			<input type="hidden" name="workerUserId" value={payoutModalWorker.userId} />
+			<input type="hidden" name="periodStart" value={filterFrom} />
+			<input type="hidden" name="periodEnd" value={filterTo} />
+
+			<div class="px-6 py-4 border-b border-stone bg-surface-container-low flex items-start justify-between gap-3">
+				<div class="min-w-0">
+					<h3 id="payout-modal-title" class="font-subheading text-[17px] font-bold text-ink truncate">
+						{t('payroll.payoutModalTitle')}
+					</h3>
+					<p class="text-xs text-secondary mt-0.5 truncate">
+						{payoutModalWorker.fullName} ({filterFrom} – {filterTo})
+					</p>
+				</div>
+				<button
+					type="button"
+					onclick={() => (payoutModalWorker = null)}
+					aria-label={t('common.close')}
+					class="w-8 h-8 rounded-lg hover:bg-ash text-secondary hover:text-ink flex items-center justify-center cursor-pointer transition-colors shrink-0"
+				>
+					<span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+				</button>
+			</div>
+
+			<div class="p-6 space-y-4">
+				<div>
+					<label for="payout-pocket" class="font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block mb-1.5 leading-4">
+						{t('payroll.payoutAccount')} *
+					</label>
+					<Dropdown
+						id="payout-pocket"
+						name="pocketId"
+						bind:value={payoutPocketId}
+						required={true}
+						options={activePockets.map((p) => ({ value: String(p.id), label: p.name }))}
+					/>
+				</div>
+				<div>
+					<label for="payout-amount" class="font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block mb-1.5 leading-4">
+						{t('payroll.payoutAmount')} *
+					</label>
+					<CurrencyInput
+						id="payout-amount"
+						name="overrideAmount"
+						bind:value={payoutAmount}
+						locale={data.locale}
+						currency={currencyCode}
+						prefix={getCurrencySymbol(currencyCode)}
+						required
+					/>
+				</div>
+				<div>
+					<label for="payout-notes" class="font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block mb-1.5 leading-4">
+						{t('finance.fields.notes')}
+					</label>
+					<input
+						id="payout-notes"
+						name="notes"
+						bind:value={payoutNotes}
+						class="w-full h-10 rounded-input border border-stone bg-white px-3 text-body-sm text-ink focus:border-ink focus:ring-2 focus:ring-focus-blue/25 focus:outline-none"
+					/>
+				</div>
+			</div>
+
+			<div class="px-6 py-4 border-t border-stone bg-surface-container-low/50 flex justify-end gap-2.5">
+				<button
+					type="button"
+					onclick={() => (payoutModalWorker = null)}
+					class="h-10 px-4 rounded-button border border-stone bg-white text-ink hover:bg-ash text-body-sm font-medium cursor-pointer"
+				>
+					{t('common.cancel')}
+				</button>
+				<button
+					type="submit"
+					class="h-10 px-5 rounded-button bg-ink text-white hover:bg-ink/90 text-body-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+				>
+					<span class="material-symbols-outlined text-[17px]" aria-hidden="true">payments</span>
+					<span>{t('payroll.payStaffBtn')}</span>
+				</button>
+			</div>
+		</form>
+		</div>
+	</div>
+{/if}
 
 <!-- Manual Payroll Adjustment Modal -->
 {#if adjustmentModalOpen && activeWorker}

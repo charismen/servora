@@ -5,7 +5,7 @@
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { can, permissions } from '$lib/auth/permissions';
-	import { createTranslator, formatDate, locales, resolveTerminology } from '$lib/i18n';
+	import { createTranslator, formatDate, locales, resolveFeatureConfig, resolveTerminology } from '$lib/i18n';
 	import { activityEntityHref } from '$lib/types/activity';
 	import { magnetic } from '$lib/components/magnetic';
 	import { highlight } from '$lib/components/highlight';
@@ -21,6 +21,7 @@
 	let { children, data }: { children: import('svelte').Snippet; data: LayoutData } = $props();
 	const t = $derived(createTranslator(data.locale));
 	const terms = $derived(resolveTerminology(data.user.workspace?.terminology, data.locale));
+	const features = $derived(resolveFeatureConfig(data.user.workspace?.featureConfig, data.user.workspace?.operatingMode));
 	const canViewOrg = $derived(
 		can(data.user.permissions, permissions.organizationsRead) ||
 			data.user.organization?.role === 'Owner' ||
@@ -211,6 +212,7 @@
 			title: t('nav.sections.insights'),
 			items: [
 				{ href: '/app/organization', label: t('nav.organization'), icon: 'corporate_fare', visible: canViewOrg },
+				{ href: '/app/finance', label: t('nav.finance'), icon: 'account_balance_wallet', visible: can(data.user.permissions, permissions.transactionsRead) && features.enableFinance },
 				{ href: '/app/reports', label: t('nav.reports'), icon: 'assessment', visible: can(data.user.permissions, permissions.reportsRead) },
 				{ href: '/app/activity', label: t('nav.activity'), icon: 'feed', visible: can(data.user.permissions, permissions.reportsRead) },
 				{ href: '/app/users-roles', label: t('nav.usersRoles'), icon: 'manage_accounts', visible: can(data.user.permissions, permissions.settingsRead) },
@@ -760,6 +762,12 @@
 		:global(main > div) {
 			padding: 0 !important;
 			background: #ffffff !important;
+		}
+
+		:global(.sale-receipt-print),
+		:global(.monthly-report-doc) {
+			box-shadow: none !important;
+			border-color: transparent !important;
 		}
 	}
 </style>

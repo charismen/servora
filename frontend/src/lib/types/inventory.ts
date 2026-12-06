@@ -142,4 +142,5 @@ export interface TicketInventoryUsage {
 	status: string;
 	notes?: string;
 	unitPrice?: number;
+	isTaxExempt?: boolean;
 }

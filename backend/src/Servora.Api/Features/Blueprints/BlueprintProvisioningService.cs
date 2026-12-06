@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Servora.Api.Features.Customers;
 using Servora.Api.Features.Devices;
 using Servora.Api.Features.Dispatch;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Maintenance;
 using Servora.Api.Features.Notifications;
 using Servora.Api.Features.Payroll;
@@ -252,6 +253,9 @@ public sealed class BlueprintProvisioningService
         await EnsureStarterCompensationCatalogAsync(workspace, blueprint, cancellationToken);
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // 8. Neutral Finance Pockets, Cost Categories & Country Tax Presets
+        await FinanceProvisioningHelper.EnsureWorkspaceFinanceDefaultsAsync(_context, workspace, cancellationToken);
     }
 
     public async Task SeedSampleDataForBlueprintAsync(Shop workspace, CancellationToken cancellationToken = default)
@@ -415,7 +419,9 @@ public sealed class BlueprintProvisioningService
                 ShopProfileSettingKeys.ShopName => workspace.Name,
                 ShopProfileSettingKeys.PhoneNumber => workspace.PhoneNumber ?? defaultValue,
                 ShopProfileSettingKeys.Address => workspace.Address ?? defaultValue,
+                ShopProfileSettingKeys.CountryCode => workspace.CountryCode,
                 ShopProfileSettingKeys.CurrencyCode => workspace.CurrencyCode,
+                ShopProfileSettingKeys.TaxLabel => CurrencyCountryCatalog.GetCountry(workspace.CountryCode).DefaultTaxLabel,
                 ShopProfileSettingKeys.OperationalTimeZone => workspace.TimeZone,
                 ShopProfileSettingKeys.TicketPrefix => blueprint.DefaultTicketPrefix,
                 _ => defaultValue

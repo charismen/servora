@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Servora.Api.Features.Blueprints;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Auth;
 using Servora.Api.Features.Identity.Permissions;
 using Servora.Api.Features.Identity.Users;
@@ -31,7 +32,8 @@ public static class OrganizationWorkspaceEndpoints
         string? CurrencyCode,
         TerminologyConfigDto? Terminology,
         bool SeedSampleData = false,
-        WorkspaceFeatureConfig? FeatureConfig = null);
+        WorkspaceFeatureConfig? FeatureConfig = null,
+        string? CountryCode = null);
 
     public sealed record CompleteSetupRequest(
         string OrganizationName,
@@ -49,7 +51,8 @@ public static class OrganizationWorkspaceEndpoints
         bool ReplaceStatuses = false,
         bool ReplaceFieldsAndChecklists = false,
         bool SeedSampleData = false,
-        WorkspaceFeatureConfig? FeatureConfig = null);
+        WorkspaceFeatureConfig? FeatureConfig = null,
+        string? CountryCode = null);
 
     public sealed record WorkspaceKpiDto(
         int WorkspaceId,
@@ -63,7 +66,21 @@ public static class OrganizationWorkspaceEndpoints
         int CompletedToday,
         int ActiveServiceAssets,
         int DueMaintenanceSchedules,
-        decimal RevenuePaid);
+        decimal RevenuePaid,
+        bool FinanceEnabled = false,
+        decimal MonthNetRevenue = 0m,
+        decimal MonthOperatingOutflows = 0m,
+        decimal MonthNetCashflow = 0m,
+        decimal TotalCashBalance = 0m);
+
+    public sealed record OrganizationCurrencyRollupDto(
+        string CurrencyCode,
+        int WorkspaceCount,
+        decimal RevenuePaid,
+        decimal MonthNetRevenue,
+        decimal MonthOperatingOutflows,
+        decimal MonthNetCashflow,
+        decimal TotalCashBalance);
 
     public sealed record OrganizationSummaryDto(
         int OrganizationId,
@@ -75,7 +92,8 @@ public static class OrganizationWorkspaceEndpoints
         int TotalCompletedToday,
         int TotalServiceAssets,
         int TotalDueMaintenanceSchedules,
-        IReadOnlyCollection<WorkspaceKpiDto> Workspaces);
+        IReadOnlyCollection<WorkspaceKpiDto> Workspaces,
+        IReadOnlyCollection<OrganizationCurrencyRollupDto>? CurrencyRollups = null);
 
     public static void MapEndpoint(IEndpointRouteBuilder app)
     {
@@ -126,7 +144,8 @@ public static class OrganizationWorkspaceEndpoints
                 su.Shop.DefaultLocale,
                 su.Shop.TimeZone,
                 su.Shop.CurrencyCode,
-                su.Shop.SetupCompleted))
+                su.Shop.SetupCompleted,
+                su.Shop.CountryCode))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(workspaces);
@@ -159,6 +178,13 @@ public static class OrganizationWorkspaceEndpoints
         var slug = await EnsureUniqueSlugAsync(context, request.Slug ?? request.Name, null, cancellationToken);
         var blueprint = IndustryBlueprintCatalog.GetByKey(request.IndustryBlueprintKey);
 
+        var resolvedCountryCode = !string.IsNullOrWhiteSpace(request.CountryCode)
+            ? CurrencyCountryCatalog.GetCountry(request.CountryCode).Code
+            : currentWorkspace.CountryCode;
+        var resolvedCurrencyCode = !string.IsNullOrWhiteSpace(request.CurrencyCode)
+            ? CurrencyCountryCatalog.GetCurrency(request.CurrencyCode).Code
+            : currentWorkspace.CurrencyCode;
+
         var workspace = new Shop
         {
             OrganizationId = currentWorkspace.OrganizationId,
@@ -173,7 +199,8 @@ public static class OrganizationWorkspaceEndpoints
                 request.FeatureConfig ?? IndustryBlueprintCatalog.GetDefaultFeatureConfig(blueprint.Key, request.OperatingMode)),
             DefaultLocale = string.IsNullOrWhiteSpace(request.DefaultLocale) ? "en" : request.DefaultLocale.Trim(),
             TimeZone = string.IsNullOrWhiteSpace(request.TimeZone) ? currentWorkspace.TimeZone : request.TimeZone.Trim(),
-            CurrencyCode = string.IsNullOrWhiteSpace(request.CurrencyCode) ? currentWorkspace.CurrencyCode : request.CurrencyCode.Trim().ToUpperInvariant(),
+            CountryCode = resolvedCountryCode,
+            CurrencyCode = resolvedCurrencyCode,
             SetupCompleted = true,
             IsActive = true
         };
@@ -235,7 +262,8 @@ public static class OrganizationWorkspaceEndpoints
             workspace.DefaultLocale,
             workspace.TimeZone,
             workspace.CurrencyCode,
-            workspace.SetupCompleted));
+            workspace.SetupCompleted,
+            workspace.CountryCode));
     }
 
     private static async Task<IResult> CompleteSetupWizardAsync(
@@ -283,7 +311,12 @@ public static class OrganizationWorkspaceEndpoints
         workspace.OperatingMode = request.OperatingMode;
         workspace.DefaultLocale = string.IsNullOrWhiteSpace(request.DefaultLocale) ? "en" : request.DefaultLocale.Trim();
         workspace.TimeZone = string.IsNullOrWhiteSpace(request.TimeZone) ? "Asia/Jakarta" : request.TimeZone.Trim();
-        workspace.CurrencyCode = string.IsNullOrWhiteSpace(request.CurrencyCode) ? "IDR" : request.CurrencyCode.Trim().ToUpperInvariant();
+        workspace.CountryCode = !string.IsNullOrWhiteSpace(request.CountryCode)
+            ? CurrencyCountryCatalog.GetCountry(request.CountryCode).Code
+            : workspace.CountryCode;
+        workspace.CurrencyCode = string.IsNullOrWhiteSpace(request.CurrencyCode)
+            ? CurrencyCountryCatalog.GetCountry(workspace.CountryCode).DefaultCurrencyCode
+            : CurrencyCountryCatalog.GetCurrency(request.CurrencyCode).Code;
         workspace.SetupCompleted = true;
 
         await blueprintProvisioning.ApplyBlueprintAsync(
@@ -297,8 +330,10 @@ public static class OrganizationWorkspaceEndpoints
 
         // Sync key workspace profile settings in app_settings
         await UpsertSettingAsync(context, workspace.Id, ShopProfileSettingKeys.ShopName, workspace.Name, cancellationToken);
+        await UpsertSettingAsync(context, workspace.Id, ShopProfileSettingKeys.CountryCode, workspace.CountryCode, cancellationToken);
         await UpsertSettingAsync(context, workspace.Id, ShopProfileSettingKeys.CurrencyCode, workspace.CurrencyCode, cancellationToken);
         await UpsertSettingAsync(context, workspace.Id, ShopProfileSettingKeys.OperationalTimeZone, workspace.TimeZone, cancellationToken);
+        await UpsertSettingAsync(context, workspace.Id, ShopProfileSettingKeys.TaxLabel, CurrencyCountryCatalog.GetCountry(workspace.CountryCode).DefaultTaxLabel, cancellationToken);
         if (!string.IsNullOrWhiteSpace(workspace.PhoneNumber))
         {
             await UpsertSettingAsync(context, workspace.Id, ShopProfileSettingKeys.PhoneNumber, workspace.PhoneNumber, cancellationToken);
@@ -423,6 +458,28 @@ public static class OrganizationWorkspaceEndpoints
             .GroupBy(s => s.ShopId)
             .ToDictionary(g => g.Key, g => g.Count());
 
+        var pocketOpeningByShop = await context.FinancialPockets
+            .AsNoTracking()
+            .Where(p => workspaceIds.Contains(p.ShopId) && p.ArchivedAt == null)
+            .GroupBy(p => p.ShopId)
+            .Select(g => new { ShopId = g.Key, OpeningTotal = g.Sum(p => p.OpeningBalance) })
+            .ToDictionaryAsync(x => x.ShopId, x => x.OpeningTotal, cancellationToken);
+
+        var financeTxs = await context.FinancialTransactions
+            .AsNoTracking()
+            .Where(t => workspaceIds.Contains(t.ShopId) && !t.IsVoided)
+            .Select(t => new
+            {
+                t.ShopId,
+                t.Type,
+                t.Direction,
+                t.Amount,
+                t.NetAmount,
+                t.TransactionDate,
+                IsPostProfitAllocation = t.CostCategory != null && t.CostCategory.IsPostProfitAllocation
+            })
+            .ToListAsync(cancellationToken);
+
         var kpis = workspaces.Select(w =>
         {
             var rows = ticketStats.Where(t => t.ShopId == w.Id).ToList();
@@ -432,6 +489,43 @@ public static class OrganizationWorkspaceEndpoints
                 (!t.SlaDueAt.HasValue && t.CreatedAt < now.AddDays(-7))));
             var completedToday = rows.Count(t => t.IsFinal && (t.UpdatedAt ?? t.CreatedAt) >= todayUtcStart);
             var revenue = rows.Sum(t => t.AmountPaid);
+
+            var featureConfig = IndustryBlueprintCatalog.DeserializeFeatureConfig(
+                w.FeatureConfig, w.IndustryBlueprintKey, w.OperatingMode);
+            var dp = CurrencyCountryCatalog.GetDecimalPlaces(w.CurrencyCode);
+
+            TimeZoneInfo tz;
+            try
+            {
+                tz = TimeZoneInfo.FindSystemTimeZoneById(w.TimeZone);
+            }
+            catch
+            {
+                tz = TimeZoneInfo.Utc;
+            }
+
+            var localNow = TimeZoneInfo.ConvertTime(now, tz);
+            var (monthStart, monthEndExclusive) = TransactionLedgerService.ResolveMonthBounds(localNow.Year, localNow.Month, tz);
+
+            var wsTxs = financeTxs.Where(t => t.ShopId == w.Id).ToList();
+            var allTimeDelta = wsTxs.Sum(t => t.Direction == FinancialDirection.In ? t.Amount : -t.Amount);
+            var totalCashBalance = FinancialLedgerCalculator.RoundMoney(
+                pocketOpeningByShop.GetValueOrDefault(w.Id, 0m) + allTimeDelta, dp);
+
+            var monthTxs = wsTxs.Where(t => t.TransactionDate >= monthStart && t.TransactionDate < monthEndExclusive).ToList();
+            var grossRev = monthTxs
+                .Where(t => t.Type is FinancialTransactionType.TicketSale or FinancialTransactionType.StandaloneSale)
+                .Sum(t => t.NetAmount);
+            var refunds = monthTxs
+                .Where(t => t.Type is FinancialTransactionType.TicketRefund or FinancialTransactionType.SaleRefund)
+                .Sum(t => t.NetAmount);
+            var monthNetRevenue = FinancialLedgerCalculator.RoundMoney(grossRev - refunds, dp);
+
+            var purchases = monthTxs.Where(t => t.Type == FinancialTransactionType.Purchase).Sum(t => t.NetAmount);
+            var costs = monthTxs.Where(t => t.Type == FinancialTransactionType.Cost && !t.IsPostProfitAllocation).Sum(t => t.NetAmount);
+            var payroll = monthTxs.Where(t => t.Type == FinancialTransactionType.Payroll).Sum(t => t.NetAmount);
+            var monthOperatingOutflows = FinancialLedgerCalculator.RoundMoney(purchases + costs + payroll, dp);
+            var monthNetCashflow = FinancialLedgerCalculator.RoundMoney(monthNetRevenue - monthOperatingOutflows, dp);
 
             return new WorkspaceKpiDto(
                 w.Id,
@@ -445,8 +539,30 @@ public static class OrganizationWorkspaceEndpoints
                 completedToday,
                 assetCounts.GetValueOrDefault(w.Id, 0),
                 dueSchedules.GetValueOrDefault(w.Id, 0),
-                revenue);
+                revenue,
+                featureConfig.EnableFinance,
+                monthNetRevenue,
+                monthOperatingOutflows,
+                monthNetCashflow,
+                totalCashBalance);
         }).ToList();
+
+        var currencyRollups = kpis
+            .GroupBy(k => string.IsNullOrWhiteSpace(k.CurrencyCode) ? "IDR" : k.CurrencyCode.ToUpperInvariant())
+            .OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                var dp = CurrencyCountryCatalog.GetDecimalPlaces(g.Key);
+                return new OrganizationCurrencyRollupDto(
+                    g.Key,
+                    g.Count(),
+                    FinancialLedgerCalculator.RoundMoney(g.Sum(x => x.RevenuePaid), dp),
+                    FinancialLedgerCalculator.RoundMoney(g.Sum(x => x.MonthNetRevenue), dp),
+                    FinancialLedgerCalculator.RoundMoney(g.Sum(x => x.MonthOperatingOutflows), dp),
+                    FinancialLedgerCalculator.RoundMoney(g.Sum(x => x.MonthNetCashflow), dp),
+                    FinancialLedgerCalculator.RoundMoney(g.Sum(x => x.TotalCashBalance), dp));
+            })
+            .ToList();
 
         return Results.Ok(new OrganizationSummaryDto(
             currentWorkspace.OrganizationId,
@@ -458,7 +574,8 @@ public static class OrganizationWorkspaceEndpoints
             kpis.Sum(k => k.CompletedToday),
             kpis.Sum(k => k.ActiveServiceAssets),
             kpis.Sum(k => k.DueMaintenanceSchedules),
-            kpis));
+            kpis,
+            currencyRollups));
     }
 
     private static async Task<string> EnsureUniqueSlugAsync(AppDbContext context, string raw, int? excludeId, CancellationToken cancellationToken)

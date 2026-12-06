@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Dropdown from '$lib/components/ui/dropdown/Dropdown.svelte';
 	import { createTranslator } from '$lib/i18n';
 	import { toast } from '$lib/stores/toast.svelte';
 	import { formatEnhanceUnexpectedError } from '$lib/utils/http';
@@ -20,6 +21,7 @@
 	let defaultLinkExpiryHours = $state(24);
 	let enablePublicTrackingPayment = $state(false);
 	let requirePhoneVerificationForPublicPayment = $state(true);
+	let settlementPocketId = $state('');
 
 	let saving = $state(false);
 	let testing = $state(false);
@@ -33,6 +35,7 @@
 		defaultLinkExpiryHours = initial.defaultLinkExpiryHours || 24;
 		enablePublicTrackingPayment = initial.enablePublicTrackingPayment;
 		requirePhoneVerificationForPublicPayment = initial.requirePhoneVerificationForPublicPayment;
+		settlementPocketId = initial.settlementPocketId ? String(initial.settlementPocketId) : '';
 		apiKey = '';
 		clearApiKey = false;
 		webhookSecret = '';
@@ -267,6 +270,27 @@
 					<p class="text-[11px] text-secondary m-0">{t('settings.paymentGatewayExpiryHint')}</p>
 				</div>
 			</div>
+
+			<!-- Default Settlement Finance Account -->
+			{#if data.pockets.length > 0}
+				<div class="space-y-1.5">
+					<label for="settlementPocketId" class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block">
+						{t('paymentGateway.settlementPocket')}
+					</label>
+					<Dropdown
+						id="settlementPocketId"
+						name="settlementPocketId"
+						bind:value={settlementPocketId}
+						options={[
+							{ value: '', label: t('paymentGateway.settlementPocketNone') },
+							...data.pockets.filter((p) => p.isActive && !p.archivedAt).map((p) => ({ value: String(p.id), label: `${p.name} (${p.pocketType})` }))
+						]}
+					/>
+					<p class="text-[11px] text-secondary m-0">{t('paymentGateway.settlementPocketHelp')}</p>
+				</div>
+			{:else}
+				<input type="hidden" name="settlementPocketId" value={settlementPocketId} />
+			{/if}
 
 			<!-- Public Tracking Checkout Toggles -->
 			<div class="border-t border-stone pt-lg space-y-sm">

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.ServiceTickets;
 using Servora.Api.Features.Shops;
 
@@ -16,6 +17,8 @@ public class InventoryMovement
     public ServiceTicket? ServiceTicket { get; set; }
     public int? TicketInventoryUsageId { get; set; }
     public TicketInventoryUsage? TicketInventoryUsage { get; set; }
+    public int? FinancialTransactionId { get; set; }
+    public FinancialTransaction? FinancialTransaction { get; set; }
     public InventoryMovementType Type { get; set; }
     public decimal Quantity { get; set; }
     public decimal? UnitCost { get; set; }
@@ -30,7 +33,10 @@ public enum InventoryMovementType
     Reserve,
     Release,
     Consume,
-    Return
+    Return,
+    DirectSale,
+    DirectSaleReturn,
+    PurchaseVoidOut
 }
 
 public class InventoryMovementConfiguration : IEntityTypeConfiguration<InventoryMovement>
@@ -43,6 +49,7 @@ public class InventoryMovementConfiguration : IEntityTypeConfiguration<Inventory
         builder.Property(movement => movement.Type).HasConversion<string>().IsRequired().HasMaxLength(30);
         builder.Property(movement => movement.Quantity).HasPrecision(18, 2);
         builder.Property(movement => movement.UnitCost).HasPrecision(18, 2);
+        builder.Property(movement => movement.FinancialTransactionId).HasColumnName("financial_transaction_id");
         builder.Property(movement => movement.Reason).HasMaxLength(500);
         builder.HasIndex(movement => new { movement.ShopId, movement.InventoryItemId, movement.CreatedAt });
         builder.HasOne(movement => movement.Shop)
@@ -60,6 +67,10 @@ public class InventoryMovementConfiguration : IEntityTypeConfiguration<Inventory
         builder.HasOne(movement => movement.TicketInventoryUsage)
             .WithMany()
             .HasForeignKey(movement => movement.TicketInventoryUsageId)
+            .OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(movement => movement.FinancialTransaction)
+            .WithMany()
+            .HasForeignKey(movement => movement.FinancialTransactionId)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }

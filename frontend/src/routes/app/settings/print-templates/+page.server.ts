@@ -27,7 +27,10 @@ export const actions: Actions = {
 			showQrCode: form.get('showQrCode') === 'on',
 			showPhoneNumber: form.get('showPhoneNumber') === 'on',
 			showPaymentSummary: form.get('showPaymentSummary') === 'on',
-			showPaymentQrCode: form.get('showPaymentQrCode') === 'on'
+			showPaymentQrCode: form.get('showPaymentQrCode') === 'on',
+			defaultPaperFormat: String(form.get('defaultPaperFormat') ?? 'Thermal80mm'),
+			showTaxBreakdown: form.get('showTaxBreakdown') === 'on',
+			showTaxRegistrationNumber: form.get('showTaxRegistrationNumber') === 'on'
 		};
 
 		try {

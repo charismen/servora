@@ -2,13 +2,17 @@ import { fail } from '@sveltejs/kit';
 import { createTranslator } from '$lib/i18n';
 import { serverApiRequest, ServerApiError } from '$lib/server/api';
 import type { PaymentGatewaySettings, PaymentGatewayTestResult } from '$lib/types/payments';
+import type { FinancialPocketLookup } from '$lib/types/finance';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, cookies, fetch }) => {
 	await parent();
 	const token = cookies.get('servora_session');
-	const settings = await serverApiRequest<PaymentGatewaySettings>(fetch, '/settings/payment-gateway', { token });
-	return { settings };
+	const [settings, pockets] = await Promise.all([
+		serverApiRequest<PaymentGatewaySettings>(fetch, '/settings/payment-gateway', { token }),
+		serverApiRequest<FinancialPocketLookup[]>(fetch, '/finance/pockets', { token }).catch(() => [] as FinancialPocketLookup[])
+	]);
+	return { settings, pockets };
 };
 
 export const actions: Actions = {
@@ -27,7 +31,8 @@ export const actions: Actions = {
 			clearWebhookSecret: form.get('clearWebhookSecret') === 'on',
 			defaultLinkExpiryHours: Number(form.get('defaultLinkExpiryHours') ?? 24) || 24,
 			enablePublicTrackingPayment: form.get('enablePublicTrackingPayment') === 'on',
-			requirePhoneVerificationForPublicPayment: form.get('requirePhoneVerificationForPublicPayment') === 'on'
+			requirePhoneVerificationForPublicPayment: form.get('requirePhoneVerificationForPublicPayment') === 'on',
+			settlementPocketId: String(form.get('settlementPocketId') ?? '').trim() ? Number(form.get('settlementPocketId')) : null
 		};
 
 		try {

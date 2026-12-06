@@ -17,6 +17,7 @@ using Servora.Api.Features.Payments;
 using Servora.Api.Features.Attendance;
 using Servora.Api.Features.Payroll;
 using Servora.Api.Features.Assets;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Users;
 using Servora.Api.Features.Identity.Roles;
 using Servora.Api.Features.Identity.Permissions;
@@ -107,6 +108,18 @@ public class AppDbContext : IdentityDbContext<
     public DbSet<AssetMaintenanceLog> AssetMaintenanceLogs => Set<AssetMaintenanceLog>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<TaxRate> TaxRates => Set<TaxRate>();
+    public DbSet<FinancialPocket> FinancialPockets => Set<FinancialPocket>();
+    public DbSet<CostCategory> CostCategories => Set<CostCategory>();
+    public DbSet<FinancialTransaction> FinancialTransactions => Set<FinancialTransaction>();
+    public DbSet<FinancialTransactionItem> FinancialTransactionItems => Set<FinancialTransactionItem>();
+    public DbSet<FinancialMonthClosure> FinancialMonthClosures => Set<FinancialMonthClosure>();
+    public DbSet<PayrollPayout> PayrollPayouts => Set<PayrollPayout>();
+    public DbSet<ProfitDistributionConfig> ProfitDistributionConfigs => Set<ProfitDistributionConfig>();
+    public DbSet<ProfitDistributionRule> ProfitDistributionRules => Set<ProfitDistributionRule>();
+    public DbSet<ProfitDistributionOwner> ProfitDistributionOwners => Set<ProfitDistributionOwner>();
+    public DbSet<FinancialDistributionRun> FinancialDistributionRuns => Set<FinancialDistributionRun>();
+    public DbSet<FinancialDistributionRunLine> FinancialDistributionRunLines => Set<FinancialDistributionRunLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

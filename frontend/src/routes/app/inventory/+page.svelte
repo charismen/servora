@@ -14,6 +14,10 @@
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	const t = $derived(createTranslator(data.locale));
+	let stockInRecordAsPurchase = $state(false);
+	let stockInPocketId = $state('');
+	let stockInTaxRateId = $state('');
+	const activePockets = $derived((data.pockets ?? []).filter((p) => p.isActive && !p.archivedAt));
 	const canWrite = $derived(can(data.user.permissions, permissions.inventoryWrite));
 	const canSeeCost = $derived(can(data.user.permissions, permissions.inventoryCostRead));
 	const canManageItems = $derived(canWrite && canSeeCost);
@@ -698,6 +702,44 @@
 					<span class="font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider">{t('inventory.reason')}</span>
 					<input name="reason" class="w-full border border-stone rounded-input px-3 py-2 text-body-sm text-ink focus:border-ink focus:ring-1 focus:ring-ink/10 focus:outline-none" placeholder="e.g. Restock PO #1042" />
 				</label>
+
+				{#if activePockets.length > 0 && canSeeCost}
+					<div class="rounded-xl border border-stone bg-ash/30 p-3 space-y-2.5">
+						<label class="flex items-center gap-2 text-body-sm font-medium text-ink cursor-pointer">
+							<input type="checkbox" name="recordAsPurchase" bind:checked={stockInRecordAsPurchase} class="rounded border-stone text-primary" />
+							<span>{t('inventory.stockIn.recordAsPurchase')}</span>
+						</label>
+						{#if stockInRecordAsPurchase}
+							<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+								<div>
+									<label for="stockin-pocket" class="font-label-caps block text-[10px] font-bold uppercase tracking-wider text-secondary mb-1">{t('inventory.stockIn.purchaseAccount')} *</label>
+									<Dropdown
+										id="stockin-pocket"
+										name="pocketId"
+										size="sm"
+										required={true}
+										bind:value={stockInPocketId}
+										options={[{ value: '', label: t('finance.fields.account') }, ...activePockets.map((p) => ({ value: String(p.id), label: p.name }))]}
+										buttonClass="!h-9"
+									/>
+								</div>
+								{#if (data.purchaseTaxRates ?? []).length > 0}
+									<div>
+										<label for="stockin-tax" class="font-label-caps block text-[10px] font-bold uppercase tracking-wider text-secondary mb-1">{t('inventory.stockIn.purchaseTaxRate')}</label>
+										<Dropdown
+											id="stockin-tax"
+											name="taxRateId"
+											size="sm"
+											bind:value={stockInTaxRateId}
+											options={[{ value: '', label: t('finance.fields.noTax') }, ...data.purchaseTaxRates.map((r) => ({ value: String(r.id), label: `${r.name} (${r.ratePercent}%)` }))]}
+											buttonClass="!h-9"
+										/>
+									</div>
+								{/if}
+							</div>
+						{/if}
+					</div>
+				{/if}
 
 				<div class="pt-2 flex items-center justify-end gap-2">
 					<button type="button" class="px-4 py-2 rounded-button border border-stone bg-white text-secondary hover:text-ink hover:bg-ash font-medium text-body-sm transition-all cursor-pointer" onclick={() => stockInItem = null}>

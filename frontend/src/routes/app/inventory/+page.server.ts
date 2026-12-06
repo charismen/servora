@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { serverApiRequest, ServerApiError } from '$lib/server/api';
 import { deleteInventoryItem, formNumber, nullableFormText, saveInventoryItem } from '$lib/server/inventory';
 import type { InventoryCategory, InventoryImportApplyResult, InventoryImportPreview, InventoryItemsResponse, InventoryMovement } from '$lib/types/inventory';
+import type { FinancialPocketLookup, TaxRateDto } from '$lib/types/finance';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, cookies, fetch, url }) => {
@@ -16,13 +17,15 @@ export const load: PageServerLoad = async ({ parent, cookies, fetch, url }) => {
 	if (!query.has('pageSize')) query.set('pageSize', '20');
 	const suffix = `?${query.toString()}`;
 
-	const [items, movements, categories] = await Promise.all([
+	const [items, movements, categories, pockets, purchaseTaxRates] = await Promise.all([
 		serverApiRequest<InventoryItemsResponse>(fetch, `/inventory/items${suffix}`, { token }).catch(() => ({ items: [], totalCount: 0, page: 1, pageSize: 20 })),
 		serverApiRequest<InventoryMovement[]>(fetch, '/inventory/movements', { token }).catch(() => []),
-		serverApiRequest<InventoryCategory[]>(fetch, '/inventory/categories', { token }).catch(() => [])
+		serverApiRequest<InventoryCategory[]>(fetch, '/inventory/categories', { token }).catch(() => []),
+		serverApiRequest<FinancialPocketLookup[]>(fetch, '/finance/pockets', { token }).catch(() => [] as FinancialPocketLookup[]),
+		serverApiRequest<TaxRateDto[]>(fetch, '/tax-rates?activeOnly=true&scope=Purchase', { token }).catch(() => [] as TaxRateDto[])
 	]);
 
-	return { items: items.items, inventoryPage: items, movements, categories, filters: Object.fromEntries(query) };
+	return { items: items.items, inventoryPage: items, movements, categories, pockets, purchaseTaxRates, filters: Object.fromEntries(query) };
 };
 
 export const actions: Actions = {
@@ -78,7 +81,10 @@ export const actions: Actions = {
 				body: {
 					quantity: formNumber(form.get('quantity')),
 					unitCost: nullableFormText(form.get('unitCost')) ? formNumber(form.get('unitCost')) : null,
-					reason: nullableFormText(form.get('reason'))
+					reason: nullableFormText(form.get('reason')),
+					recordAsPurchase: form.get('recordAsPurchase') === 'on',
+					pocketId: nullableFormText(form.get('pocketId')) ? formNumber(form.get('pocketId')) : null,
+					taxRateId: nullableFormText(form.get('taxRateId')) ? formNumber(form.get('taxRateId')) : null
 				}
 			});
 			return { success: true, messageKey: 'inventory.stockAdded' };

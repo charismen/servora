@@ -1,7 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { serverApiRequest, ServerApiError } from '$lib/server/api';
 import { can, permissions } from '$lib/auth/permissions';
-import type { PayrollSummary } from '$lib/types/payroll';
+import type { PayrollPayoutItem, PayrollSummary } from '$lib/types/payroll';
+import type { FinancialPocketLookup } from '$lib/types/finance';
 import type { ShopRole } from '$lib/types/shop-users';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -45,7 +46,7 @@ export const load: PageServerLoad = async ({ parent, cookies, fetch, url }) => {
 	});
 	if (roleId) query.set('roleId', roleId);
 
-	const [summary, roles] = await Promise.all([
+	const [summary, roles, payouts, pockets] = await Promise.all([
 		serverApiRequest<PayrollSummary>(fetch, `/payroll/summary?${query.toString()}`, { token })
 			.catch(() => ({
 				from,
@@ -59,16 +60,22 @@ export const load: PageServerLoad = async ({ parent, cookies, fetch, url }) => {
 					totalBaseWages: 0,
 					totalBonuses: 0,
 					totalAdjustments: 0,
-					totalPayableAmount: 0
+					totalPayableAmount: 0,
+					totalPaidAmount: 0,
+					totalRemainingToPay: 0
 				},
 				workers: []
 			})),
-		serverApiRequest<ShopRole[]>(fetch, '/shop-users/roles', { token }).catch(() => [])
+		serverApiRequest<ShopRole[]>(fetch, '/shop-users/roles', { token }).catch(() => []),
+		serverApiRequest<PayrollPayoutItem[]>(fetch, `/payroll/payouts?from=${from}&to=${to}`, { token }).catch(() => [] as PayrollPayoutItem[]),
+		serverApiRequest<FinancialPocketLookup[]>(fetch, '/finance/pockets', { token }).catch(() => [] as FinancialPocketLookup[])
 	]);
 
 	return {
 		summary,
 		roles,
+		payouts,
+		pockets,
 		filters: {
 			from: summary.from || from,
 			to: summary.to || to,
@@ -137,6 +144,55 @@ export const actions: Actions = {
 					success: false,
 					message: error.message
 				});
+			}
+			throw error;
+		}
+	},
+	recordPayout: async ({ request, cookies, fetch }) => {
+		const token = cookies.get('servora_session');
+		const form = await request.formData();
+		const workerUserId = Number(form.get('workerUserId') ?? 0);
+		const pocketId = Number(form.get('pocketId') ?? 0);
+		const overrideRaw = String(form.get('overrideAmount') ?? '').trim();
+		const overrideAmount = overrideRaw ? Number(overrideRaw) : null;
+
+		try {
+			await serverApiRequest(fetch, '/payroll/payouts', {
+				method: 'POST',
+				token,
+				body: {
+					periodStart: String(form.get('periodStart') ?? ''),
+					periodEnd: String(form.get('periodEnd') ?? ''),
+					pocketId,
+					paidAt: String(form.get('paidAt') ?? '').trim() || null,
+					notes: String(form.get('notes') ?? '').trim() || null,
+					workerUserIds: workerUserId > 0 ? [workerUserId] : null,
+					includeFullTime: true,
+					overrideAmount
+				}
+			});
+			return { success: true };
+		} catch (error) {
+			if (error instanceof ServerApiError) {
+				return fail(error.status, { success: false, message: error.message });
+			}
+			throw error;
+		}
+	},
+	voidPayout: async ({ request, cookies, fetch }) => {
+		const token = cookies.get('servora_session');
+		const form = await request.formData();
+		const id = Number(form.get('id') ?? 0);
+		try {
+			await serverApiRequest(fetch, `/payroll/payouts/${id}/void`, {
+				method: 'POST',
+				token,
+				body: { reason: String(form.get('reason') ?? '').trim() || 'Voided from payroll' }
+			});
+			return { success: true };
+		} catch (error) {
+			if (error instanceof ServerApiError) {
+				return fail(error.status, { success: false, message: error.message });
 			}
 			throw error;
 		}

@@ -19,13 +19,20 @@ public static class PrintTemplateSettingsEndpoints
         bool ShowQrCode,
         bool ShowPhoneNumber,
         bool ShowPaymentSummary = true,
-        bool ShowPaymentQrCode = false);
+        bool ShowPaymentQrCode = false,
+        string? DefaultPaperFormat = null,
+        bool? ShowTaxBreakdown = null,
+        bool? ShowTaxRegistrationNumber = null);
 
     public sealed class Validator : AbstractValidator<Request>
     {
         public Validator()
         {
             RuleFor(request => request.TermsAndConditions).MaximumLength(1000);
+            RuleFor(request => request.DefaultPaperFormat)
+                .Must(format => string.IsNullOrWhiteSpace(format)
+                    || format is "Thermal58mm" or "Thermal80mm" or "A5" or "A4")
+                .WithMessage("Paper format must be Thermal58mm, Thermal80mm, A5, or A4.");
         }
     }
 
@@ -51,6 +58,10 @@ public static class PrintTemplateSettingsEndpoints
             if (!validationResult.IsValid) return Results.ValidationProblem(validationResult.ToDictionary());
 
             var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+            var paperFormat = string.IsNullOrWhiteSpace(request.DefaultPaperFormat)
+                ? PrintTemplateSettingKeys.Defaults[PrintTemplateSettingKeys.DefaultPaperFormat]
+                : request.DefaultPaperFormat.Trim();
+
             var values = new Dictionary<string, string>
             {
                 [PrintTemplateSettingKeys.TermsAndConditions] = request.TermsAndConditions.Trim(),
@@ -60,7 +71,10 @@ public static class PrintTemplateSettingsEndpoints
                 [PrintTemplateSettingKeys.ShowQrCode] = request.ShowQrCode.ToString().ToLowerInvariant(),
                 [PrintTemplateSettingKeys.ShowPhoneNumber] = request.ShowPhoneNumber.ToString().ToLowerInvariant(),
                 [PrintTemplateSettingKeys.ShowPaymentSummary] = request.ShowPaymentSummary.ToString().ToLowerInvariant(),
-                [PrintTemplateSettingKeys.ShowPaymentQrCode] = request.ShowPaymentQrCode.ToString().ToLowerInvariant()
+                [PrintTemplateSettingKeys.ShowPaymentQrCode] = request.ShowPaymentQrCode.ToString().ToLowerInvariant(),
+                [PrintTemplateSettingKeys.DefaultPaperFormat] = paperFormat,
+                [PrintTemplateSettingKeys.ShowTaxBreakdown] = (request.ShowTaxBreakdown ?? true).ToString().ToLowerInvariant(),
+                [PrintTemplateSettingKeys.ShowTaxRegistrationNumber] = (request.ShowTaxRegistrationNumber ?? true).ToString().ToLowerInvariant()
             };
 
             var existingSettings = await context.AppSettings
@@ -118,6 +132,9 @@ public static class PrintTemplateSettingsEndpoints
             BoolValue(PrintTemplateSettingKeys.ShowQrCode),
             BoolValue(PrintTemplateSettingKeys.ShowPhoneNumber),
             BoolValue(PrintTemplateSettingKeys.ShowPaymentSummary),
-            BoolValue(PrintTemplateSettingKeys.ShowPaymentQrCode));
+            BoolValue(PrintTemplateSettingKeys.ShowPaymentQrCode),
+            Value(PrintTemplateSettingKeys.DefaultPaperFormat),
+            BoolValue(PrintTemplateSettingKeys.ShowTaxBreakdown),
+            BoolValue(PrintTemplateSettingKeys.ShowTaxRegistrationNumber));
     }
 }

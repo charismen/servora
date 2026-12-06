@@ -287,6 +287,16 @@
 							<span class="tabular-nums">-{formatCurrency(receipt.discountAmount, locale, currencyCode)}</span>
 						</div>
 					{/if}
+					{#if (receipt.showTaxBreakdown ?? true) && ((receipt.taxAmount ?? 0) > 0 || receipt.taxRateName)}
+						<div class="flex justify-between gap-2 text-secondary">
+							<span>{t('tickets.billing.netAmount')}</span>
+							<span class="tabular-nums">{formatCurrency(receipt.netAmount ?? receipt.totalAmount ?? 0, locale, currencyCode)}</span>
+						</div>
+						<div class="flex justify-between gap-2 text-secondary">
+							<span>{receipt.taxRateName || t('tickets.billing.taxAmount')} ({receipt.taxRatePercent ?? 0}%)</span>
+							<span class="tabular-nums">{formatCurrency(receipt.taxAmount ?? 0, locale, currencyCode)}</span>
+						</div>
+					{/if}
 					<div class="flex justify-between gap-2 font-bold text-primary pt-0.5">
 						<span>{t('receipt.totalBill')}</span>
 						<span class="tabular-nums">{receipt.totalAmount != null ? formatCurrency(receipt.totalAmount, locale, currencyCode) : '—'}</span>
@@ -555,6 +565,16 @@
 								<div class="flex justify-between gap-4 text-secondary">
 									<span>{t('receipt.discount')}</span>
 									<span class="font-mono tabular-nums">-{formatCurrency(receipt.discountAmount, locale, currencyCode)}</span>
+								</div>
+							{/if}
+							{#if (receipt.showTaxBreakdown ?? true) && ((receipt.taxAmount ?? 0) > 0 || receipt.taxRateName)}
+								<div class="flex justify-between gap-4 text-secondary">
+									<span>{t('tickets.billing.netAmount')}</span>
+									<span class="font-mono tabular-nums">{formatCurrency(receipt.netAmount ?? receipt.totalAmount ?? 0, locale, currencyCode)}</span>
+								</div>
+								<div class="flex justify-between gap-4 text-secondary">
+									<span>{receipt.taxRateName || t('tickets.billing.taxAmount')} ({receipt.taxRatePercent ?? 0}%)</span>
+									<span class="font-mono tabular-nums">{formatCurrency(receipt.taxAmount ?? 0, locale, currencyCode)}</span>
 								</div>
 							{/if}
 							<div class="flex justify-between gap-4 font-bold text-primary border-t border-stone/60 pt-1.5">

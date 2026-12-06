@@ -31,7 +31,8 @@ public static class CurrentUser
         string DefaultLocale,
         string TimeZone,
         string CurrencyCode,
-        bool SetupCompleted);
+        bool SetupCompleted,
+        string CountryCode = "ID");
 
     public sealed record ShopContextDto(
         int Id,
@@ -46,7 +47,8 @@ public static class CurrentUser
         string TimeZone,
         string CurrencyCode,
         bool SetupCompleted,
-        WorkspaceFeatureConfig FeatureConfig);
+        WorkspaceFeatureConfig FeatureConfig,
+        string CountryCode = "ID");
 
     public sealed record UserProfile(
         int Id,
@@ -90,6 +92,7 @@ public static class CurrentUser
                 member.Shop.FeatureConfig,
                 member.Shop.DefaultLocale,
                 member.Shop.TimeZone,
+                member.Shop.CountryCode,
                 member.Shop.CurrencyCode,
                 member.Shop.SetupCompleted
             })
@@ -107,7 +110,8 @@ public static class CurrentUser
                 m.DefaultLocale,
                 m.TimeZone,
                 m.CurrencyCode,
-                m.SetupCompleted))
+                m.SetupCompleted,
+                m.CountryCode))
             .ToArray();
 
         var activeMembership = preferredWorkspaceId.HasValue
@@ -136,7 +140,8 @@ public static class CurrentUser
                 defaultShop.TimeZone,
                 defaultShop.CurrencyCode,
                 defaultShop.SetupCompleted,
-                IndustryBlueprintCatalog.DeserializeFeatureConfig(defaultShop.FeatureConfig, defaultShop.IndustryBlueprintKey, defaultShop.OperatingMode));
+                IndustryBlueprintCatalog.DeserializeFeatureConfig(defaultShop.FeatureConfig, defaultShop.IndustryBlueprintKey, defaultShop.OperatingMode),
+                defaultShop.CountryCode);
 
             return new UserProfile(
                 user.Id,
@@ -187,7 +192,8 @@ public static class CurrentUser
             activeMembership.TimeZone,
             activeMembership.CurrencyCode,
             activeMembership.SetupCompleted,
-            IndustryBlueprintCatalog.DeserializeFeatureConfig(activeMembership.FeatureConfig, activeMembership.IndustryBlueprintKey, activeMembership.OperatingMode));
+            IndustryBlueprintCatalog.DeserializeFeatureConfig(activeMembership.FeatureConfig, activeMembership.IndustryBlueprintKey, activeMembership.OperatingMode),
+            activeMembership.CountryCode);
 
         var orgDto = new OrganizationContextDto(
             activeMembership.OrganizationId,

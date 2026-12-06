@@ -3,11 +3,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Servora.Api.Features.Assets;
 using Servora.Api.Features.Blueprints;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Permissions;
 using Servora.Api.Features.Identity.Roles;
 using Servora.Api.Features.Identity.Users;
 using Servora.Api.Features.Organizations;
 using Servora.Api.Features.Payroll;
+using Servora.Api.Features.ServiceTickets;
 using Servora.Api.Features.Shops;
 
 namespace Servora.Api.Infrastructure.Data.Seed;
@@ -30,7 +32,9 @@ public static class DatabaseSeeder
             ApplicationPermissions.AttendanceRead,
             ApplicationPermissions.AssetsRead,
             ApplicationPermissions.MaintenanceRead,
-            ApplicationPermissions.MaintenanceWrite
+            ApplicationPermissions.MaintenanceWrite,
+            ApplicationPermissions.TransactionsRead,
+            ApplicationPermissions.TransactionsWrite
         ]),
         new("Technician", "Can inspect assigned work orders, update custom fields and checklists, consume parts, and log attendance.",
         [
@@ -45,7 +49,9 @@ public static class DatabaseSeeder
             ApplicationPermissions.AttendanceRead,
             ApplicationPermissions.AssetsRead,
             ApplicationPermissions.MaintenanceRead,
-            ApplicationPermissions.MaintenanceWrite
+            ApplicationPermissions.MaintenanceWrite,
+            ApplicationPermissions.TransactionsRead,
+            ApplicationPermissions.TransactionsWrite
         ]),
         new("Viewer/Staff", "Read-only operational visibility across tickets, assets, schedules, and reports.",
         [
@@ -109,6 +115,52 @@ public static class DatabaseSeeder
             await SeedSecondaryInternalWorkspaceAsync(context, blueprintService, organization.Id, adminUser.Id, cancellationToken);
             await SeedDemoStaffAsync(userManager, context, defaultWorkspace.Id, cancellationToken);
         }
+
+        // Ensure all active workspaces have starter finance defaults
+        var allWorkspaces = await context.Shops.ToListAsync(cancellationToken);
+        foreach (var ws in allWorkspaces)
+        {
+            await FinanceProvisioningHelper.EnsureWorkspaceFinanceDefaultsAsync(context, ws, cancellationToken);
+        }
+
+        await BackfillTicketPaymentsToTransactionsAsync(context, cancellationToken);
+    }
+
+    private static async Task BackfillTicketPaymentsToTransactionsAsync(
+        AppDbContext context,
+        CancellationToken cancellationToken)
+    {
+        var alreadyLinkedIds = await context.FinancialTransactions
+            .AsNoTracking()
+            .Where(t => t.PaymentRecordId.HasValue)
+            .Select(t => t.PaymentRecordId!.Value)
+            .ToListAsync(cancellationToken);
+        var linkedSet = alreadyLinkedIds.ToHashSet();
+
+        var unlinkedPayments = await context.PaymentRecords
+            .Include(r => r.ServiceTicket)
+            .Where(r => !r.IsVoided
+                && r.EntryType != PaymentEntryType.BillingUpdate
+                && r.TransactionAmount > 0m)
+            .OrderBy(r => r.RecordedAt)
+            .ThenBy(r => r.Id)
+            .ToListAsync(cancellationToken);
+
+        var pending = unlinkedPayments.Where(r => !linkedSet.Contains(r.Id)).ToList();
+        if (pending.Count == 0) return;
+
+        foreach (var payment in pending)
+        {
+            await TransactionLedgerService.SyncTicketPaymentAsync(
+                context,
+                payment.ShopId,
+                payment.ServiceTicket,
+                payment,
+                payment.UpdatedByUserId,
+                cancellationToken);
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
     }
 
     private static async Task<Organization> SeedDefaultOrganizationAsync(AppDbContext context, CancellationToken cancellationToken)

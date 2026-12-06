@@ -72,7 +72,9 @@
 							<th class="pb-2.5 pr-4">{t('organization.totalOverdue')}</th>
 							<th class="pb-2.5 pr-4">{t('organization.totalAssets')}</th>
 							<th class="pb-2.5 pr-4">{t('organization.totalDuePm')}</th>
-							<th class="pb-2.5 pr-4">{t('organization.revenuePaid')}</th>
+							<th class="pb-2.5 pr-4">{t('organization.monthNetRevenue')}</th>
+							<th class="pb-2.5 pr-4">{t('organization.monthNetCashflow')}</th>
+							<th class="pb-2.5 pr-4">{t('organization.totalCashBalance')}</th>
 							<th class="pb-2.5 text-right"></th>
 						</tr>
 					</thead>
@@ -81,7 +83,7 @@
 							<tr>
 								<td class="py-3 pr-4">
 									<div class="font-semibold text-ink">{ws.name}</div>
-									<div class="mt-0.5 text-[11.5px] text-secondary">{resolveBlueprintLabel(ws.industryBlueprintKey, data.locale)}</div>
+									<div class="mt-0.5 text-[11.5px] text-secondary">{resolveBlueprintLabel(ws.industryBlueprintKey, data.locale)} · {ws.currencyCode}</div>
 								</td>
 								<td class="py-3 pr-4">
 									<span class="rounded-full bg-ash px-2 py-0.5 text-[11px] font-medium text-ink">
@@ -92,7 +94,19 @@
 								<td class="py-3 pr-4 font-semibold {ws.overdueTickets > 0 ? 'text-red-600' : 'text-slate-600'}">{ws.overdueTickets}</td>
 								<td class="py-3 pr-4 text-slate-700">{ws.activeServiceAssets}</td>
 								<td class="py-3 pr-4 font-semibold {ws.dueMaintenanceSchedules > 0 ? 'text-amber-700' : 'text-slate-600'}">{ws.dueMaintenanceSchedules}</td>
-								<td class="py-3 pr-4 font-medium text-ink">{formatCurrency(ws.revenuePaid, data.locale, ws.currencyCode)}</td>
+								<td class="py-3 pr-4 font-medium text-ink">
+									{#if ws.financeEnabled}
+										{formatCurrency(ws.monthNetRevenue ?? 0, data.locale, ws.currencyCode)}
+									{:else}
+										<span class="rounded bg-ash px-2 py-0.5 text-[10.5px] text-secondary">{t('organization.financeDisabledBadge')}</span>
+									{/if}
+								</td>
+								<td class="py-3 pr-4 font-mono font-medium {(ws.monthNetCashflow ?? 0) < 0 ? 'text-rose-700' : 'text-emerald-700'}">
+									{ws.financeEnabled ? formatCurrency(ws.monthNetCashflow ?? 0, data.locale, ws.currencyCode) : '—'}
+								</td>
+								<td class="py-3 pr-4 font-mono font-semibold text-ink">
+									{ws.financeEnabled ? formatCurrency(ws.totalCashBalance ?? 0, data.locale, ws.currencyCode) : '—'}
+								</td>
 								<td class="py-3 text-right">
 									<button
 										type="button"
@@ -108,6 +122,43 @@
 				</table>
 			</div>
 		</div>
+
+		{#if data.summary.currencyRollups && data.summary.currencyRollups.length > 0}
+			<div class="rounded-2xl border border-stone bg-white p-5 shadow-xs space-y-3">
+				<div>
+					<h2 class="text-sm font-semibold text-ink">{t('organization.financeSectionTitle')}</h2>
+					<p class="text-[11.5px] text-secondary mt-0.5">{t('organization.currencyRollupsTitle')}</p>
+				</div>
+				<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					{#each data.summary.currencyRollups as rollup (rollup.currencyCode)}
+						<div class="rounded-xl border border-stone bg-ash/20 p-4 space-y-2">
+							<div class="flex items-center justify-between">
+								<span class="rounded bg-ink px-2 py-0.5 text-[11px] font-mono font-bold text-white">{rollup.currencyCode}</span>
+								<span class="text-[11px] text-secondary">{rollup.workspaceCount} {t('nav.workspace')}</span>
+							</div>
+							<div class="grid grid-cols-2 gap-2 text-xs pt-1">
+								<div>
+									<div class="text-[10.5px] text-secondary">{t('organization.monthNetRevenue')}</div>
+									<div class="font-mono font-semibold text-ink">{formatCurrency(rollup.monthNetRevenue, data.locale, rollup.currencyCode)}</div>
+								</div>
+								<div>
+									<div class="text-[10.5px] text-secondary">{t('organization.monthOutflows')}</div>
+									<div class="font-mono font-semibold text-rose-700">{formatCurrency(rollup.monthOperatingOutflows, data.locale, rollup.currencyCode)}</div>
+								</div>
+								<div>
+									<div class="text-[10.5px] text-secondary">{t('organization.monthNetCashflow')}</div>
+									<div class="font-mono font-semibold {rollup.monthNetCashflow < 0 ? 'text-rose-700' : 'text-emerald-700'}">{formatCurrency(rollup.monthNetCashflow, data.locale, rollup.currencyCode)}</div>
+								</div>
+								<div>
+									<div class="text-[10.5px] text-secondary">{t('organization.totalCashBalance')}</div>
+									<div class="font-mono font-bold text-ink">{formatCurrency(rollup.totalCashBalance, data.locale, rollup.currencyCode)}</div>
+								</div>
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
 	{:else}
 		<div class="rounded-2xl border border-stone bg-white p-8 text-center text-sm text-slate-500">
 			{t('common.noOptions')}

@@ -15,6 +15,12 @@ export type WorkspaceFeatureConfig = {
 	enableFieldService: boolean;
 	defaultServiceLocationType: 'InShop' | 'OnSite' | 'PickupDelivery';
 	enablePreventiveMaintenance: boolean;
+	enableFinance?: boolean;
+	enableStandaloneSales?: boolean;
+	enableOperationalFloats?: boolean;
+	enableExternalReconciliation?: boolean;
+	enableMonthEndClose?: boolean;
+	enableProfitDistribution?: boolean;
 	attachmentTypes: string[];
 };
 
@@ -48,6 +54,7 @@ export type WorkspaceContext = {
 	defaultLocale: string;
 	timeZone: string;
 	currencyCode: string;
+	countryCode?: string;
 	setupCompleted: boolean;
 };
 
@@ -62,6 +69,7 @@ export type WorkspaceSummary = {
 	defaultLocale: string;
 	timeZone: string;
 	currencyCode: string;
+	countryCode?: string;
 	setupCompleted: boolean;
 };
 

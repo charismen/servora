@@ -28,6 +28,7 @@ public class Shop : IAuditableEntity
     public string? FeatureConfig { get; set; }
     public string DefaultLocale { get; set; } = "en";
     public string TimeZone { get; set; } = "Asia/Jakarta";
+    public string CountryCode { get; set; } = "ID";
     public string CurrencyCode { get; set; } = "IDR";
     public bool SetupCompleted { get; set; }
     public bool IsActive { get; set; } = true;
@@ -55,6 +56,7 @@ public class ShopConfiguration : IEntityTypeConfiguration<Shop>
         builder.Property(shop => shop.FeatureConfig).HasColumnName("feature_config").HasColumnType("text");
         builder.Property(shop => shop.DefaultLocale).HasColumnName("default_locale").IsRequired().HasMaxLength(12);
         builder.Property(shop => shop.TimeZone).HasColumnName("timezone").IsRequired().HasMaxLength(80).HasDefaultValue("Asia/Jakarta");
+        builder.Property(shop => shop.CountryCode).HasColumnName("country_code").IsRequired().HasMaxLength(10).HasDefaultValue("ID");
         builder.Property(shop => shop.CurrencyCode).HasColumnName("currency_code").IsRequired().HasMaxLength(10).HasDefaultValue("IDR");
         builder.Property(shop => shop.SetupCompleted).HasColumnName("setup_completed").HasDefaultValue(false);
         builder.Property(shop => shop.IsActive).HasColumnName("is_active").HasDefaultValue(true);

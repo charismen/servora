@@ -117,6 +117,7 @@
 		assignedTechnicianUserId: string;
 		deviceCategoryOverride: string;
 		isInternalOnly: boolean;
+		isTaxExempt: boolean;
 	};
 
 	type ProposedWorkItemDraft = {
@@ -139,7 +140,8 @@
 			bonusTaskKey: '',
 			assignedTechnicianUserId: '',
 			deviceCategoryOverride: 'Auto',
-			isInternalOnly: false
+			isInternalOnly: false,
+			isTaxExempt: false
 		};
 	}
 
@@ -148,7 +150,9 @@
 			discountAmount: String(current.discountAmount ?? 0),
 			manualTotalAmount: current.isTotalManuallyOverridden && current.totalAmount != null ? String(current.totalAmount) : '',
 			isWaived: current.status === 'Waived',
-			notes: current.notes ?? ''
+			notes: current.notes ?? '',
+			taxRateId: current.taxRateId ? String(current.taxRateId) : '',
+			taxCalculationMode: current.taxCalculationMode || 'Exclusive'
 		};
 	}
 
@@ -282,12 +286,14 @@
 		method: string;
 		referenceNumber: string;
 		notes: string;
+		pocketId: string;
 	}>({
 		entryType: 'Payment',
 		amount: '',
 		method: '',
 		referenceNumber: '',
-		notes: ''
+		notes: '',
+		pocketId: ''
 	});
 	let voidDialog: HTMLDialogElement;
 	let voidTargetTx = $state<PaymentTransaction | null>(null);
@@ -306,7 +312,7 @@
 	let proposedWorkItems = $state<ProposedWorkItemDraft[]>([]);
 	let nextProposedItemKey = 1;
 	let pickupOverrideReason = $state('');
-	let reserveDraft = $state({ inventoryItemId: '', quantity: '', notes: '' });
+	let reserveDraft = $state({ inventoryItemId: '', quantity: '', notes: '', isTaxExempt: false });
 	let uploadPending = $state(false);
 	let pendingAction = $state<string | null>(null);
 	let failedAttachmentIds = $state<number[]>([]);
@@ -466,7 +472,8 @@
 			bonusTaskKey: item.bonusTaskKey ?? '',
 			assignedTechnicianUserId: item.assignedTechnicianUserId ? String(item.assignedTechnicianUserId) : '',
 			deviceCategoryOverride: item.deviceCategoryOverride ?? 'Auto',
-			isInternalOnly: Boolean(item.isInternalOnly)
+			isInternalOnly: Boolean(item.isInternalOnly),
+			isTaxExempt: Boolean(item.isTaxExempt)
 		};
 	}
 
@@ -712,7 +719,7 @@
 			editingWorkItemId = null;
 		}
 		if (formAction === 'paymentTransaction' || formAction === 'paymentRefund') {
-			txDraft = { entryType: 'Payment', amount: '', method: '', referenceNumber: '', notes: '' };
+			txDraft = { entryType: 'Payment', amount: '', method: '', referenceNumber: '', notes: '', pocketId: '' };
 		}
 		if (formAction === 'paymentVoid') {
 			closeVoidModal();
@@ -724,7 +731,7 @@
 			paymentLinkAmount = '';
 		}
 		if (formAction === 'pickupOverride') pickupOverrideReason = '';
-		if (formAction === 'inventory') reserveDraft = { inventoryItemId: '', quantity: '', notes: '' };
+		if (formAction === 'inventory') reserveDraft = { inventoryItemId: '', quantity: '', notes: '', isTaxExempt: false };
 		if (formAction === 'linkAsset') {
 			linkAssetId = '';
 			linkAssetNotes = '';
@@ -1641,6 +1648,12 @@
 														<input type="checkbox" name="isInternalOnly" bind:checked={editWorkItemDraft.isInternalOnly} class="h-4 w-4 rounded border-slate accent-ink cursor-pointer" />
 														<span>{t('tickets.workItems.internalOnly')}</span>
 													</label>
+													{#if data.shopProfile?.taxEnabled}
+														<label class="flex items-center gap-2 min-h-8 text-caption font-medium text-secondary hover:text-primary cursor-pointer select-none">
+															<input type="checkbox" name="isTaxExempt" bind:checked={editWorkItemDraft.isTaxExempt} class="h-4 w-4 rounded border-slate accent-ink cursor-pointer" />
+															<span>{t('tickets.billing.taxExempt')}</span>
+														</label>
+													{/if}
 												</div>
 												<div class="flex items-center gap-2">
 													<button
@@ -1683,6 +1696,7 @@
 														<input type="hidden" name="assignedTechnicianUserId" value={item.assignedTechnicianUserId ?? ''} />
 														<input type="hidden" name="deviceCategoryOverride" value={item.deviceCategoryOverride ?? ''} />
 														<input type="hidden" name="isInternalOnly" value={item.isInternalOnly ? 'true' : 'false'} />
+														<input type="hidden" name="isTaxExempt" value={item.isTaxExempt ? 'true' : 'false'} />
 														<input
 															type="checkbox"
 															name="isCompleted"
@@ -1899,6 +1913,12 @@
 										<input type="checkbox" name="isInternalOnly" bind:checked={workItemDraft.isInternalOnly} class="h-4 w-4 rounded border-slate accent-ink cursor-pointer" />
 										<span>{t('tickets.workItems.internalOnly')}</span>
 									</label>
+									{#if data.shopProfile?.taxEnabled}
+										<label class="flex items-center gap-2 min-h-8 text-caption font-medium text-secondary hover:text-primary cursor-pointer select-none">
+											<input type="checkbox" name="isTaxExempt" bind:checked={workItemDraft.isTaxExempt} class="h-4 w-4 rounded border-slate accent-ink cursor-pointer" />
+											<span>{t('tickets.billing.taxExempt')}</span>
+										</label>
+									{/if}
 								</div>
 								<button
 									class="h-10 px-4 rounded-button bg-ink text-white font-medium hover:bg-ink/90 active:scale-95 transition-all text-body-sm shadow-xs cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
@@ -2493,13 +2513,19 @@
 									required
 								/>
 							</div>
-							<div class="flex gap-3">
+							<div class="flex flex-wrap gap-3 items-center">
 								<input
 									name="notes"
-									class="flex-1 border border-stone rounded-input px-3.5 py-2 text-body-sm bg-white"
+									class="flex-1 min-w-[180px] border border-stone rounded-input px-3.5 py-2 text-body-sm bg-white"
 									placeholder={t('tickets.inventory.notes')}
 									bind:value={reserveDraft.notes}
 								/>
+								{#if data.shopProfile?.taxEnabled}
+									<label class="inline-flex items-center gap-1.5 text-caption text-secondary cursor-pointer">
+										<input type="checkbox" name="isTaxExempt" bind:checked={reserveDraft.isTaxExempt} class="h-4 w-4 rounded border-slate accent-ink" />
+										<span>{t('tickets.billing.taxExempt')}</span>
+									</label>
+								{/if}
 								<button class="px-button-x py-button-y rounded-button bg-ink text-white font-medium hover:bg-ink/90 active:scale-95 transition-all text-body-sm shadow-xs cursor-pointer shrink-0" type="submit">
 									{t('tickets.inventory.reserve')}
 								</button>
@@ -3034,6 +3060,18 @@
 						/>
 					</label>
 
+					{#if (data.pockets ?? []).length > 0 && features.enableFinance}
+						<div class="space-y-1.5">
+							<label for="ticket-pay-pocket" class="text-label-caps font-label-caps text-secondary uppercase block">{t('tickets.payment.accountLabel')}</label>
+							<Dropdown
+								id="ticket-pay-pocket"
+								name="pocketId"
+								bind:value={txDraft.pocketId}
+								options={[{ value: '', label: t('tickets.payment.autoAccount') }, ...data.pockets.map((p) => ({ value: String(p.id), label: `${p.name} (${p.pocketType})` }))]}
+							/>
+						</div>
+					{/if}
+
 					<label class="space-y-1.5 block">
 						<span class="text-label-caps font-label-caps text-secondary uppercase block">{t('tickets.detail.paymentNotes')}</span>
 						<textarea
@@ -3114,6 +3152,41 @@
 								<input type="checkbox" name="isWaived" bind:checked={billingDraft.isWaived} class="h-4 w-4 rounded border-slate accent-ink cursor-pointer" />
 								<span>{t('tickets.billing.markWaived')}</span>
 							</label>
+							{#if data.shopProfile?.taxEnabled}
+								<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+									<div class="space-y-1">
+										<label for="ticket-tax-rate" class="text-label-caps font-label-caps text-secondary uppercase block">{t('tickets.billing.taxRate')}</label>
+										<Dropdown
+											id="ticket-tax-rate"
+											name="taxRateId"
+											size="sm"
+											bind:value={billingDraft.taxRateId}
+											options={[{ value: '', label: t('finance.fields.noTax') }, ...(data.taxRates ?? []).map((r) => ({ value: String(r.id), label: `${r.name} (${r.ratePercent}%)` }))]}
+											buttonClass="!h-9"
+										/>
+									</div>
+									<div class="space-y-1">
+										<label for="ticket-tax-mode" class="text-label-caps font-label-caps text-secondary uppercase block">{t('tickets.billing.taxMode')}</label>
+										<Dropdown
+											id="ticket-tax-mode"
+											name="taxCalculationMode"
+											size="sm"
+											bind:value={billingDraft.taxCalculationMode}
+											options={[
+												{ value: 'Exclusive', label: t('settings.tax.modeExclusive') },
+												{ value: 'Inclusive', label: t('settings.tax.modeInclusive') }
+											]}
+											buttonClass="!h-9"
+										/>
+									</div>
+								</div>
+								{#if (paymentSummary.taxAmount ?? 0) > 0}
+									<div class="flex justify-between text-[11px] font-mono text-secondary bg-white border border-stone/70 rounded px-2.5 py-1">
+										<span>{t('tickets.billing.netAmount')}: {formatCurrency(paymentSummary.netAmount ?? 0, data.locale, currencyCode)}</span>
+										<span>{paymentSummary.taxRateName || t('tickets.billing.taxAmount')}: {formatCurrency(paymentSummary.taxAmount ?? 0, data.locale, currencyCode)}</span>
+									</div>
+								{/if}
+							{/if}
 							<label class="space-y-1.5 block">
 								<span class="text-label-caps font-label-caps text-secondary uppercase block">{t('tickets.billing.notes')}</span>
 								<textarea

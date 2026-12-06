@@ -66,6 +66,21 @@ export type WorkspaceKpi = {
 	activeServiceAssets: number;
 	dueMaintenanceSchedules: number;
 	revenuePaid: number;
+	financeEnabled?: boolean;
+	monthNetRevenue?: number;
+	monthOperatingOutflows?: number;
+	monthNetCashflow?: number;
+	totalCashBalance?: number;
+};
+
+export type OrganizationCurrencyRollup = {
+	currencyCode: string;
+	workspaceCount: number;
+	revenuePaid: number;
+	monthNetRevenue: number;
+	monthOperatingOutflows: number;
+	monthNetCashflow: number;
+	totalCashBalance: number;
 };
 
 export type OrganizationSummary = {
@@ -79,4 +94,5 @@ export type OrganizationSummary = {
 	totalServiceAssets: number;
 	totalDueMaintenanceSchedules: number;
 	workspaces: WorkspaceKpi[];
+	currencyRollups?: OrganizationCurrencyRollup[];
 };

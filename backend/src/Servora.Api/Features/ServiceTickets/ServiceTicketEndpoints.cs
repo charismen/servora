@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Servora.Api.Features.Blueprints;
 using Servora.Api.Features.Devices;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Permissions;
 using Servora.Api.Features.Inventory;
 using Servora.Api.Features.Notifications;
@@ -144,7 +145,15 @@ public static class ServiceTicketEndpoints
         string DispatchStatus = "Unscheduled",
         DateTimeOffset? VisitStartedAt = null,
         DateTimeOffset? VisitCompletedAt = null,
-        string? DispatchNotes = null);
+        string? DispatchNotes = null,
+        decimal TaxableSubtotal = 0m,
+        decimal ExemptSubtotal = 0m,
+        int? TaxRateId = null,
+        string? TaxRateName = null,
+        decimal TaxRatePercent = 0m,
+        string TaxCalculationMode = "Exclusive",
+        decimal TaxAmount = 0m,
+        decimal NetAmount = 0m);
 
     public sealed record LinkedAssetDto(int ServiceAssetId, string Brand, string Model, string? PrimaryIdentifier, string? Notes);
 
@@ -173,7 +182,8 @@ public static class ServiceTicketEndpoints
         string? CompletedByName = null,
         DateTimeOffset? CompletedAt = null,
         string? DeviceCategoryOverride = null,
-        bool IsInternalOnly = false);
+        bool IsInternalOnly = false,
+        bool IsTaxExempt = false);
     public sealed record PaymentTransactionDto(
         int Id,
         string EntryType,
@@ -190,7 +200,9 @@ public static class ServiceTicketEndpoints
         bool IsVoided,
         DateTimeOffset? VoidedAt,
         string? VoidedByName,
-        string? VoidReason);
+        string? VoidReason,
+        int? FinancialPocketId = null,
+        string? FinancialPocketName = null);
     public sealed record PaymentDto(
         string Status,
         decimal AmountPaid,
@@ -206,13 +218,21 @@ public static class ServiceTicketEndpoints
         decimal OverpaidAmount = 0m,
         decimal WorkItemsSubtotal = 0m,
         decimal ConsumedPartsSubtotal = 0m,
-        IReadOnlyCollection<PaymentTransactionDto>? Transactions = null);
+        IReadOnlyCollection<PaymentTransactionDto>? Transactions = null,
+        decimal TaxableSubtotal = 0m,
+        decimal ExemptSubtotal = 0m,
+        int? TaxRateId = null,
+        string? TaxRateName = null,
+        decimal TaxRatePercent = 0m,
+        string TaxCalculationMode = "Exclusive",
+        decimal TaxAmount = 0m,
+        decimal NetAmount = 0m);
     public sealed record ChecklistItemDto(int Id, string Title, string? Description, int SortOrder, bool IsCompleted, DateTimeOffset? CompletedAt);
     public sealed record ServiceHistoryTicketDto(int Id, string TicketNumber, string Device, string Status, string StatusColor, string Priority, string PaymentStatus, DateTimeOffset CreatedAt, DateTimeOffset? WarrantyUntil, bool WarrantyActive);
     public sealed record RepeatCustomerSummaryDto(int CustomerId, int TotalTickets, int ActiveTickets, int CompletedTickets, DateTimeOffset? LastTicketAt);
     public sealed record WarrantyDto(int TicketId, string TicketNumber, bool WarrantyActive, DateTimeOffset? WarrantyUntil, string? WarrantyTerms);
-    public sealed record ReceiptWorkItemDto(string ItemType, string Title, string? Description, decimal Quantity, decimal UnitPrice, decimal LineTotal);
-    public sealed record ReceiptPartDto(string Sku, string ItemName, string Unit, decimal NetQuantity, decimal UnitPrice, decimal LineTotal);
+    public sealed record ReceiptWorkItemDto(string ItemType, string Title, string? Description, decimal Quantity, decimal UnitPrice, decimal LineTotal, bool IsTaxExempt = false);
+    public sealed record ReceiptPartDto(string Sku, string ItemName, string Unit, decimal NetQuantity, decimal UnitPrice, decimal LineTotal, bool IsTaxExempt = false);
     public sealed record TicketReceiptDto(
         int Id,
         string TicketNumber,
@@ -263,7 +283,18 @@ public static class ServiceTicketEndpoints
         WorkspaceFeatureConfig? FeatureConfig = null,
         IReadOnlyCollection<BlueprintEndpoints.TicketInspectionDto>? PrintInspections = null,
         bool ShowPaymentQrCode = false,
-        string? ActivePaymentUrl = null);
+        string? ActivePaymentUrl = null,
+        int? TaxRateId = null,
+        string? TaxRateName = null,
+        decimal TaxRatePercent = 0m,
+        string TaxCalculationMode = "Exclusive",
+        decimal TaxAmount = 0m,
+        decimal NetAmount = 0m,
+        string TaxRegistrationNumber = "",
+        string CountryCode = "ID",
+        string DefaultPaperFormat = "Thermal80mm",
+        bool ShowTaxBreakdown = true,
+        bool ShowTaxRegistrationNumber = true);
 
     public sealed record CreateTicketRequest(
         int CustomerId,
@@ -355,13 +386,14 @@ public static class ServiceTicketEndpoints
         string? BonusTaskKey = null,
         int? AssignedTechnicianUserId = null,
         string? DeviceCategoryOverride = null,
-        bool IsInternalOnly = false);
+        bool IsInternalOnly = false,
+        bool IsTaxExempt = false);
     public sealed record CreateApprovalRequest(string Title, string Description, decimal? EstimatedAmount, IReadOnlyCollection<ProposedWorkItemRequest>? ProposedWorkItems = null);
     public sealed record ResolveApprovalRequest(string? Note);
     public sealed record UpdatePaymentRequest(string Status, decimal AmountPaid, decimal? TotalAmount, string? Method, string? ReferenceNumber, string? Notes);
-    public sealed record RecordPaymentTransactionRequest(string? EntryType, decimal Amount, string? Method, string? ReferenceNumber, string? Notes, DateTimeOffset? RecordedAt = null);
+    public sealed record RecordPaymentTransactionRequest(string? EntryType, decimal Amount, string? Method, string? ReferenceNumber, string? Notes, DateTimeOffset? RecordedAt = null, int? PocketId = null);
     public sealed record VoidPaymentTransactionRequest(string Reason);
-    public sealed record UpdateBillingRequest(decimal DiscountAmount, bool IsWaived, decimal? ManualTotalAmount, bool ClearManualOverride = false, string? Notes = null);
+    public sealed record UpdateBillingRequest(decimal DiscountAmount, bool IsWaived, decimal? ManualTotalAmount, bool ClearManualOverride = false, string? Notes = null, int? TaxRateId = null, string? TaxCalculationMode = null, bool ClearTaxRate = false);
     public sealed record PickupOverrideRequest(string Reason);
     public sealed record ApplyTemplateRequest(int TemplateId, bool ReplaceExisting = false);
     public sealed record CreateChecklistItemRequest(string Title, string? Description = null);
@@ -793,6 +825,29 @@ public static class ServiceTicketEndpoints
         var device = await GetOrCreateDeviceAsync(context, request, customer.Id, shopId, cancellationToken);
         if (device is null) return Results.BadRequest("Select an existing service asset or provide new asset details.");
 
+        var defaultTaxId = (int?)null;
+        string? defaultTaxName = null;
+        var defaultTaxPercent = 0m;
+        var defaultCalcMode = TaxCalculationMode.Exclusive;
+        if (!isInternalWorkOrder)
+        {
+            var shopSettings = await GetShopProfileSettings.ReadSettingsAsync(context, shopContext, cancellationToken);
+            if (shopSettings.TaxEnabled && shopSettings.DefaultSalesTaxRateId is > 0)
+            {
+                var defaultTax = await context.TaxRates.AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.Id == shopSettings.DefaultSalesTaxRateId.Value && t.ShopId == shopId && t.IsActive, cancellationToken);
+                if (defaultTax is not null)
+                {
+                    defaultTaxId = defaultTax.Id;
+                    defaultTaxName = defaultTax.Name;
+                    defaultTaxPercent = defaultTax.RatePercent;
+                    defaultCalcMode = string.Equals(shopSettings.DefaultTaxCalculationMode, nameof(TaxCalculationMode.Inclusive), StringComparison.OrdinalIgnoreCase)
+                        ? TaxCalculationMode.Inclusive
+                        : TaxCalculationMode.Exclusive;
+                }
+            }
+        }
+
         var ticket = new ServiceTicket
         {
             ShopId = shopId,
@@ -828,7 +883,11 @@ public static class ServiceTicketEndpoints
             PreRepairChecklist = TrimOrNull(request.PreRepairChecklist),
             ApprovalRequired = request.ApprovalRequired,
             IsPreApproved = request.IsPreApproved,
-            PaymentStatus = isInternalWorkOrder ? PaymentStatus.Waived : PaymentStatus.Unpaid
+            PaymentStatus = isInternalWorkOrder ? PaymentStatus.Waived : PaymentStatus.Unpaid,
+            TaxRateId = defaultTaxId,
+            TaxRateNameSnapshot = defaultTaxName,
+            TaxRatePercent = defaultTaxPercent,
+            TaxCalculationMode = defaultCalcMode
         };
 
         if (request.CreatedAt.HasValue)
@@ -1294,7 +1353,15 @@ public static class ServiceTicketEndpoints
             ticket.Ticket.DispatchStatus.ToString(),
             ticket.Ticket.VisitStartedAt,
             ticket.Ticket.VisitCompletedAt,
-            ticket.Ticket.DispatchNotes));
+            ticket.Ticket.DispatchNotes,
+            billing.TaxableSubtotal,
+            billing.ExemptSubtotal,
+            billing.TaxRateId,
+            billing.TaxRateName,
+            billing.TaxRatePercent,
+            billing.TaxCalculationMode.ToString(),
+            billing.TaxAmount,
+            billing.NetAmount));
     }
 
     private static async Task<IResult> GetTicketByNumberAsync(string ticketNumber, AppDbContext context, IShopContext shopContext, CancellationToken cancellationToken)
@@ -1353,7 +1420,8 @@ public static class ServiceTicketEndpoints
                 work.Title,
                 work.Description,
                 work.Quantity,
-                work.UnitPrice
+                work.UnitPrice,
+                work.IsTaxExempt
             })
             .ToListAsync(cancellationToken);
 
@@ -1364,7 +1432,8 @@ public static class ServiceTicketEndpoints
                 work.Description,
                 work.Quantity,
                 work.UnitPrice,
-                TicketBillingCalculator.ComputeLineTotal(work.Quantity, work.UnitPrice)))
+                TicketBillingCalculator.ComputeLineTotal(work.Quantity, work.UnitPrice),
+                work.IsTaxExempt))
             .ToList();
 
         var rawUsages = await context.TicketInventoryUsages.AsNoTracking()
@@ -1379,6 +1448,7 @@ public static class ServiceTicketEndpoints
                 usage.ConsumedQuantity,
                 usage.ReturnedQuantity,
                 usage.UnitPriceSnapshot,
+                usage.IsTaxExempt,
                 CurrentPrice = usage.InventoryItem.FixedSalePrice > 0
                     ? usage.InventoryItem.FixedSalePrice
                     : usage.InventoryItem.SalePrice
@@ -1392,7 +1462,8 @@ public static class ServiceTicketEndpoints
                 usage.Name,
                 usage.Unit,
                 NetQuantity = Math.Max(0m, usage.ConsumedQuantity - usage.ReturnedQuantity),
-                UnitPrice = usage.UnitPriceSnapshot ?? usage.CurrentPrice
+                UnitPrice = usage.UnitPriceSnapshot ?? usage.CurrentPrice,
+                usage.IsTaxExempt
             })
             .Where(usage => usage.NetQuantity > 0m)
             .Select(usage => new ReceiptPartDto(
@@ -1401,7 +1472,8 @@ public static class ServiceTicketEndpoints
                 usage.Unit,
                 usage.NetQuantity,
                 usage.UnitPrice,
-                TicketBillingCalculator.ComputeLineTotal(usage.NetQuantity, usage.UnitPrice)))
+                TicketBillingCalculator.ComputeLineTotal(usage.NetQuantity, usage.UnitPrice),
+                usage.IsTaxExempt))
             .ToList();
 
         var workspace = await shopContext.GetCurrentWorkspaceAsync(cancellationToken);
@@ -1502,7 +1574,18 @@ public static class ServiceTicketEndpoints
             featureConfig,
             printInspections,
             showPaymentQrCode && !string.IsNullOrWhiteSpace(activePaymentUrl),
-            activePaymentUrl));
+            activePaymentUrl,
+            billing.TaxRateId,
+            billing.TaxRateName,
+            billing.TaxRatePercent,
+            billing.TaxCalculationMode.ToString(),
+            billing.TaxAmount,
+            billing.NetAmount,
+            settings.TaxRegistrationNumber,
+            settings.CountryCode,
+            printSettings.DefaultPaperFormat,
+            printSettings.ShowTaxBreakdown,
+            printSettings.ShowTaxRegistrationNumber));
     }
 
     private static async Task<IResult> LogReceiptPrintAsync(
@@ -1532,6 +1615,7 @@ public static class ServiceTicketEndpoints
         var validationErrors = new List<(string Field, string Message)>();
         if (string.IsNullOrWhiteSpace(request.Name)) validationErrors.Add(("name", "Accessory name is required."));
         if (request.Quantity <= 0) validationErrors.Add(("quantity", "Quantity must be greater than zero."));
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
@@ -1644,6 +1728,7 @@ public static class ServiceTicketEndpoints
         if (file.Length == 0) validationErrors.Add(("file", "File is required."));
         if (file.Length > 5 * 1024 * 1024) validationErrors.Add(("file", "File must be 5MB or smaller."));
         if (!AllowedAttachmentMimeTypes.Contains(normalizedMime)) validationErrors.Add(("file", "Only JPEG, PNG, or WEBP images are allowed."));
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
         var rawAttachmentType = attachmentType ?? (httpRequest.HasFormContentType ? httpRequest.Form["attachmentType"].FirstOrDefault() : null);
         if (!Enum.TryParse<ServiceTicketAttachmentType>(rawAttachmentType, true, out var parsedType)) parsedType = ServiceTicketAttachmentType.Other;
@@ -1790,9 +1875,11 @@ public static class ServiceTicketEndpoints
             request.DepartmentCode,
             request.CostCenter,
             request.SiteAddressSnapshot));
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -1885,6 +1972,7 @@ public static class ServiceTicketEndpoints
         CancellationToken cancellationToken)
     {
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2124,9 +2212,11 @@ public static class ServiceTicketEndpoints
             validationErrors.Add(("estimatedAmount", "Estimated amount cannot be negative."));
         }
 
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2227,6 +2317,7 @@ public static class ServiceTicketEndpoints
     private static async Task<IResult> ResolveApprovalAsync(int id, int approvalId, ApprovalStatus status, ResolveApprovalRequest request, AppDbContext context, IShopContext shopContext, IActivityLogger activityLogger, NotificationDispatcherService notificationDispatcher, IConfiguration configuration, ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2328,9 +2419,11 @@ public static class ServiceTicketEndpoints
         CancellationToken cancellationToken)
     {
         var validationErrors = ValidateWorkItemRequest(request, out var itemType, out var title, out var description, out var bonusTaskKey, out var deviceCategoryOverride);
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2396,7 +2489,8 @@ public static class ServiceTicketEndpoints
             CompletedByUserId = effectiveCompletedBy,
             CompletedAt = request.IsCompleted ? DateTimeOffset.UtcNow : null,
             DeviceCategoryOverride = deviceCategoryOverride,
-            IsInternalOnly = request.IsInternalOnly
+            IsInternalOnly = request.IsInternalOnly,
+            IsTaxExempt = request.IsTaxExempt
         };
 
         context.ServiceTicketWorkItems.Add(workItem);
@@ -2446,9 +2540,11 @@ public static class ServiceTicketEndpoints
         CancellationToken cancellationToken)
     {
         var validationErrors = ValidateWorkItemRequest(request, out var itemType, out var title, out var description, out var bonusTaskKey, out var deviceCategoryOverride);
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2486,6 +2582,7 @@ public static class ServiceTicketEndpoints
         workItem.Description = description;
         workItem.Quantity = request.Quantity;
         workItem.IsInternalOnly = request.IsInternalOnly;
+        workItem.IsTaxExempt = request.IsTaxExempt;
         workItem.UnitPrice = request.IsInternalOnly ? 0m : TicketBillingCalculator.RoundMoney(request.UnitPrice);
         workItem.BonusTaskKey = bonusTaskKey;
         workItem.AssignedTechnicianUserId = request.AssignedTechnicianUserId;
@@ -2552,6 +2649,7 @@ public static class ServiceTicketEndpoints
         CancellationToken cancellationToken)
     {
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2643,9 +2741,11 @@ public static class ServiceTicketEndpoints
             validationErrors.Add(("recordedAt", "Recorded date cannot be in the future."));
         }
 
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2655,6 +2755,17 @@ public static class ServiceTicketEndpoints
         if (ticket.Status.IsCancelled && entryType == PaymentEntryType.Payment)
         {
             return Results.BadRequest("Cannot record new payments on a cancelled ticket.");
+        }
+
+        if (request.PocketId.HasValue)
+        {
+            var pocketExists = await context.FinancialPockets
+                .AsNoTracking()
+                .AnyAsync(p => p.Id == request.PocketId.Value && p.ShopId == shopId && p.IsActive, cancellationToken);
+            if (!pocketExists)
+            {
+                return Validation(("pocketId", "Selected finance account was not found or is archived."));
+            }
         }
 
         var actorUserId = GetUserId(principal);
@@ -2681,6 +2792,13 @@ public static class ServiceTicketEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
+        var recordedAt = request.RecordedAt ?? now;
+        var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, recordedAt, cancellationToken);
+        if (closedError is not null)
+        {
+            return Results.BadRequest(closedError);
+        }
+
         var record = new PaymentRecord
         {
             ShopId = shopId,
@@ -2690,11 +2808,12 @@ public static class ServiceTicketEndpoints
             TransactionAmount = amount,
             AmountPaid = before.AmountPaid,
             TotalAmount = before.TotalAmount,
+            FinancialPocketId = request.PocketId,
             Method = method,
             ReferenceNumber = referenceNumber,
             Notes = notes,
             UpdatedByUserId = actorUserId,
-            RecordedAt = request.RecordedAt ?? now,
+            RecordedAt = recordedAt,
             CreatedAt = now
         };
         context.PaymentRecords.Add(record);
@@ -2712,6 +2831,7 @@ public static class ServiceTicketEndpoints
         record.Status = after.PaymentStatus;
         record.AmountPaid = after.AmountPaid;
         record.TotalAmount = after.TotalAmount;
+        await TransactionLedgerService.SyncTicketPaymentAsync(context, shopId, ticket, record, actorUserId, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
 
         var totalDisplay = after.TotalAmount?.ToString("0.##", CultureInfo.InvariantCulture) ?? "0";
@@ -2742,6 +2862,7 @@ public static class ServiceTicketEndpoints
         if (reason.Length > 500) return Validation(("reason", "Void reason must be 500 characters or fewer."));
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2755,6 +2876,12 @@ public static class ServiceTicketEndpoints
         if (record.EntryType == PaymentEntryType.BillingUpdate)
         {
             return Results.BadRequest("Billing adjustment log entries cannot be voided.");
+        }
+
+        var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, record.RecordedAt, cancellationToken);
+        if (closedError is not null)
+        {
+            return Results.BadRequest(closedError);
         }
 
         var actorUserId = GetUserId(principal);
@@ -2771,6 +2898,7 @@ public static class ServiceTicketEndpoints
         record.VoidedAt = DateTimeOffset.UtcNow;
         record.VoidedByUserId = actorUserId;
         record.VoidReason = reason;
+        await TransactionLedgerService.VoidTicketPaymentTransactionAsync(context, shopId, record.Id, actorUserId, reason, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
 
         var after = await TicketBillingService.RecalculateTicketBillingAsync(
@@ -2821,9 +2949,11 @@ public static class ServiceTicketEndpoints
         }
         var notes = TrimOrNull(request.Notes);
         if (notes is { Length: > 1000 }) validationErrors.Add(("notes", "Notes must be 1000 characters or fewer."));
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+
         var ticket = await context.ServiceTickets
             .Include(item => item.Status)
             .Include(item => item.Customer)
@@ -2838,8 +2968,35 @@ public static class ServiceTicketEndpoints
         var beforeTotal = ticket.TotalAmount;
         var beforeStatus = ticket.PaymentStatus;
         var beforeOverride = ticket.IsTotalManuallyOverridden;
+        var beforeTaxRateId = ticket.TaxRateId;
+        var beforeTaxPercent = ticket.TaxRatePercent;
+        var beforeCalcMode = ticket.TaxCalculationMode;
 
         ticket.DiscountAmount = TicketBillingCalculator.RoundMoney(request.DiscountAmount);
+        if (request.ClearTaxRate)
+        {
+            ticket.TaxRateId = null;
+            ticket.TaxRateNameSnapshot = null;
+            ticket.TaxRatePercent = 0m;
+        }
+        else if (request.TaxRateId is > 0)
+        {
+            var taxRate = await context.TaxRates.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == request.TaxRateId.Value && t.ShopId == shopId && t.IsActive, cancellationToken);
+            if (taxRate is null)
+            {
+                return Validation(("taxRateId", "Selected tax rate was not found or is inactive."));
+            }
+            ticket.TaxRateId = taxRate.Id;
+            ticket.TaxRateNameSnapshot = taxRate.Name;
+            ticket.TaxRatePercent = taxRate.RatePercent;
+        }
+        if (!string.IsNullOrWhiteSpace(request.TaxCalculationMode))
+        {
+            ticket.TaxCalculationMode = string.Equals(request.TaxCalculationMode.Trim(), nameof(TaxCalculationMode.Inclusive), StringComparison.OrdinalIgnoreCase)
+                ? TaxCalculationMode.Inclusive
+                : TaxCalculationMode.Exclusive;
+        }
         if (request.ClearManualOverride)
         {
             ticket.IsTotalManuallyOverridden = false;
@@ -2865,7 +3022,7 @@ public static class ServiceTicketEndpoints
             shopId,
             ticket,
             actorUserId,
-            forceFormulaWhenZero: request.ClearManualOverride,
+            forceFormulaWhenZero: request.ClearManualOverride || beforeTaxRateId != ticket.TaxRateId || beforeCalcMode != ticket.TaxCalculationMode,
             logStatusTransitionHistory: false,
             cancellationToken: cancellationToken);
 
@@ -2873,6 +3030,9 @@ public static class ServiceTicketEndpoints
                       beforeTotal != ticket.TotalAmount ||
                       beforeStatus != ticket.PaymentStatus ||
                       beforeOverride != ticket.IsTotalManuallyOverridden ||
+                      beforeTaxRateId != ticket.TaxRateId ||
+                      beforeTaxPercent != ticket.TaxRatePercent ||
+                      beforeCalcMode != ticket.TaxCalculationMode ||
                       notes is not null;
 
         if (changed)
@@ -2923,6 +3083,7 @@ public static class ServiceTicketEndpoints
         if (request.AmountPaid < 0) validationErrors.Add(("amountPaid", "Amount paid cannot be negative."));
         if (request.TotalAmount < 0) validationErrors.Add(("totalAmount", "Total amount cannot be negative."));
         if (request.TotalAmount.HasValue && request.AmountPaid > request.TotalAmount.Value) validationErrors.Add(("amountPaid", "Amount paid cannot exceed total amount."));
+
         if (validationErrors.Count > 0) return Validation(validationErrors);
 
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
@@ -3685,7 +3846,9 @@ public static class ServiceTicketEndpoints
                 item.IsVoided,
                 item.VoidedAt,
                 VoidedByName = item.VoidedByUser == null ? null : (item.VoidedByUser.FirstName + " " + item.VoidedByUser.LastName).Trim(),
-                item.VoidReason
+                item.VoidReason,
+                item.FinancialPocketId,
+                FinancialPocketName = item.FinancialPocket == null ? null : item.FinancialPocket.Name
             })
             .ToListAsync(cancellationToken);
 
@@ -3706,7 +3869,9 @@ public static class ServiceTicketEndpoints
                 item.IsVoided,
                 item.VoidedAt,
                 string.IsNullOrWhiteSpace(item.VoidedByName) ? null : item.VoidedByName,
-                item.VoidReason))
+                item.VoidReason,
+                item.FinancialPocketId,
+                item.FinancialPocketName))
             .ToList();
 
         var latestNonVoided = transactions.FirstOrDefault(item => !item.IsVoided);
@@ -3730,7 +3895,15 @@ public static class ServiceTicketEndpoints
             billing.OverpaidAmount,
             billing.WorkItemsSubtotal,
             billing.ConsumedPartsSubtotal,
-            transactions);
+            transactions,
+            billing.TaxableSubtotal,
+            billing.ExemptSubtotal,
+            billing.TaxRateId,
+            billing.TaxRateName,
+            billing.TaxRatePercent,
+            billing.TaxCalculationMode.ToString(),
+            billing.TaxAmount,
+            billing.NetAmount);
     }
 
     private static List<(string Field, string Message)> ValidateWorkItemRequest(
@@ -3833,7 +4006,8 @@ public static class ServiceTicketEndpoints
         FormatUserName(item.CompletedByUser),
         item.CompletedAt,
         item.DeviceCategoryOverride,
-        item.IsInternalOnly);
+        item.IsInternalOnly,
+        item.IsTaxExempt);
 
     private static string? FormatUserName(Servora.Api.Features.Identity.Users.ApplicationUser? user)
     {

@@ -34,6 +34,17 @@ export function activityEntityHref(entityType: string, entityId: number): string
 			return '/app/users-roles';
 		case 'Role':
 			return '/app/users-roles?tab=roles';
+		case 'FinancialPocket':
+		case 'CostCategory':
+		case 'FinancialTransaction':
+		case 'FinancialMonthClosure':
+		case 'FinancialDistributionRun':
+		case 'ProfitDistributionConfig':
+		case 'ProfitDistributionRule':
+		case 'ProfitDistributionOwner':
+			return '/app/finance';
+		case 'TaxRate':
+			return '/app/settings/finance';
 		default:
 			return null;
 	}

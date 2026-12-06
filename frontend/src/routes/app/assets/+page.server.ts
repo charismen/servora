@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { serverApiRequest, ServerApiError } from '$lib/server/api';
 import type { AssetCategory, AssetsPage } from '$lib/types/assets';
+import type { CostCategoryItem, FinancialPocketLookup } from '$lib/types/finance';
 import type { Actions, PageServerLoad } from './$types';
 
 interface StaffUser {
@@ -24,7 +25,7 @@ export const load: PageServerLoad = async ({ parent, cookies, fetch, url }) => {
 
 	const suffix = `?${query.toString()}`;
 
-	const [assetsPage, categories, staff] = await Promise.all([
+	const [assetsPage, categories, staff, pockets, costCategories] = await Promise.all([
 		serverApiRequest<AssetsPage>(fetch, `/assets${suffix}`, { token }).catch(() => ({
 			items: [],
 			summary: {
@@ -45,13 +46,17 @@ export const load: PageServerLoad = async ({ parent, cookies, fetch, url }) => {
 			pageSize: 25
 		})),
 		serverApiRequest<AssetCategory[]>(fetch, '/assets/categories', { token }).catch(() => []),
-		serverApiRequest<StaffUser[]>(fetch, '/shop-users/staff', { token }).catch(() => [])
+		serverApiRequest<StaffUser[]>(fetch, '/shop-users/staff', { token }).catch(() => []),
+		serverApiRequest<FinancialPocketLookup[]>(fetch, '/finance/pockets', { token }).catch(() => [] as FinancialPocketLookup[]),
+		serverApiRequest<CostCategoryItem[]>(fetch, '/finance/cost-categories', { token }).catch(() => [] as CostCategoryItem[])
 	]);
 
 	return {
 		assetsPage,
 		categories,
 		staff,
+		pockets,
+		costCategories,
 		filters: Object.fromEntries(query)
 	};
 };
@@ -85,7 +90,10 @@ export const actions: Actions = {
 			salvageValue: Number(form.get('salvageValue') ?? 0),
 			usefulLifeMonths: Number(form.get('usefulLifeMonths') ?? 36),
 			depreciationMethod: form.get('depreciationMethod')?.toString().trim() || 'StraightLine',
-			estimatedSellingValue: form.get('estimatedSellingValue') ? Number(form.get('estimatedSellingValue')) : null
+			estimatedSellingValue: form.get('estimatedSellingValue') ? Number(form.get('estimatedSellingValue')) : null,
+			recordAsExpense: form.get('recordAsExpense') === 'on',
+			pocketId: form.get('pocketId') ? Number(form.get('pocketId')) : null,
+			costCategoryId: form.get('costCategoryId') ? Number(form.get('costCategoryId')) : null
 		};
 
 		try {

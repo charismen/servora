@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Users;
 
 namespace Servora.Api.Features.ServiceTickets;
@@ -15,6 +16,8 @@ public class PaymentRecord
     public decimal TransactionAmount { get; set; }
     public decimal AmountPaid { get; set; }
     public decimal? TotalAmount { get; set; }
+    public int? FinancialPocketId { get; set; }
+    public FinancialPocket? FinancialPocket { get; set; }
     public string? Method { get; set; }
     public string? ReferenceNumber { get; set; }
     public string? Notes { get; set; }
@@ -49,6 +52,7 @@ public class PaymentRecordConfiguration : IEntityTypeConfiguration<PaymentRecord
         builder.Property(record => record.TransactionAmount).HasPrecision(18, 2);
         builder.Property(record => record.AmountPaid).HasPrecision(18, 2);
         builder.Property(record => record.TotalAmount).HasPrecision(18, 2);
+        builder.Property(record => record.FinancialPocketId).HasColumnName("financial_pocket_id");
         builder.Property(record => record.Method).HasMaxLength(80);
         builder.Property(record => record.ReferenceNumber).HasMaxLength(120);
         builder.Property(record => record.Notes).HasMaxLength(1000);
@@ -67,6 +71,10 @@ public class PaymentRecordConfiguration : IEntityTypeConfiguration<PaymentRecord
         builder.HasOne(record => record.VoidedByUser)
             .WithMany()
             .HasForeignKey(record => record.VoidedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(record => record.FinancialPocket)
+            .WithMany()
+            .HasForeignKey(record => record.FinancialPocketId)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }

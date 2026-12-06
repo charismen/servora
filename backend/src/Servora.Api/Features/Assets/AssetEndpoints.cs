@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Permissions;
 using Servora.Api.Infrastructure.Activity;
 using Servora.Api.Infrastructure.Data;
@@ -172,7 +173,10 @@ public static class AssetEndpoints
         decimal? SalvageValue,
         int? UsefulLifeMonths,
         string? DepreciationMethod,
-        decimal? EstimatedSellingValue);
+        decimal? EstimatedSellingValue,
+        bool RecordAsExpense = false,
+        int? PocketId = null,
+        int? CostCategoryId = null);
 
     public sealed record UpdateAssetRequest(
         string? AssetTag,
@@ -688,6 +692,21 @@ public static class AssetEndpoints
         var usefulLife = request.UsefulLifeMonths.GetValueOrDefault(36);
         if (usefulLife <= 0) usefulLife = 36;
 
+        FinancialPocket? costPocket = null;
+        if (request.RecordAsExpense && request.PurchaseCost > 0m)
+        {
+            if (!request.PocketId.HasValue)
+                return Results.BadRequest("Finance account (pocketId) is required when recording asset purchase as an expense.");
+
+            var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, purchaseDate, cancellationToken);
+            if (closedError is not null) return Results.BadRequest(closedError);
+
+            costPocket = await context.FinancialPockets
+                .FirstOrDefaultAsync(p => p.Id == request.PocketId.Value && p.ShopId == shopId && p.IsActive, cancellationToken);
+            if (costPocket is null)
+                return Results.BadRequest("Selected finance account was not found or is archived.");
+        }
+
         var asset = new Asset
         {
             ShopId = shopId,
@@ -737,6 +756,19 @@ public static class AssetEndpoints
                 RecordedByUserId = currentUserId,
                 CreatedAt = DateTimeOffset.UtcNow
             });
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        if (costPocket is not null && asset.PurchaseCost > 0m)
+        {
+            await TransactionLedgerService.RecordAssetPurchaseCostAsync(
+                context,
+                shopId,
+                asset,
+                costPocket.Id,
+                request.CostCategoryId,
+                currentUserId ?? 1,
+                cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
         }
 

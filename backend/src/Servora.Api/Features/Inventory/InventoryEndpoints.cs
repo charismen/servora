@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Permissions;
 using Servora.Api.Features.Notifications;
 using Servora.Api.Features.ServiceTickets;
@@ -82,7 +83,8 @@ public static class InventoryEndpoints
         decimal ReturnedQuantity,
         string Status,
         string? Notes,
-        decimal UnitPrice = 0m);
+        decimal UnitPrice = 0m,
+        bool IsTaxExempt = false);
 
     public sealed record UpsertItemRequest(
         int? CategoryId,
@@ -109,9 +111,18 @@ public static class InventoryEndpoints
         string? LocationNote = null,
         DateTimeOffset? UpdatedAt = null);
     public sealed record UpsertCategoryRequest(string Name, string? Description, bool IsActive);
-    public sealed record StockInRequest(decimal Quantity, decimal? UnitCost, string? Reason);
+    public sealed record StockInRequest(
+        decimal Quantity,
+        decimal? UnitCost,
+        string? Reason,
+        bool RecordAsPurchase = false,
+        int? PocketId = null,
+        string? SupplierName = null,
+        string? InvoiceNumber = null,
+        int? TaxRateId = null,
+        string? TaxCalculationMode = null);
     public sealed record AdjustStockRequest(decimal QuantityDelta, string Reason);
-    public sealed record ReserveItemRequest(int InventoryItemId, decimal Quantity, string? Notes);
+    public sealed record ReserveItemRequest(int InventoryItemId, decimal Quantity, string? Notes, bool IsTaxExempt = false);
     public sealed record QuantityRequest(decimal? Quantity, string? Reason);
     public sealed record DeleteItemResultDto(string Action);
     public sealed record NextSkuDto(string Sku, string Prefix, int Sequence);
@@ -490,7 +501,14 @@ public static class InventoryEndpoints
         return Results.Ok(new DeleteItemResultDto("deleted"));
     }
 
-    private static async Task<IResult> StockInAsync(int id, [FromBody] StockInRequest request, AppDbContext context, IShopContext shopContext, IActivityLogger activityLogger, CancellationToken cancellationToken)
+    private static async Task<IResult> StockInAsync(
+        int id,
+        [FromBody] StockInRequest request,
+        AppDbContext context,
+        IShopContext shopContext,
+        IActivityLogger activityLogger,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
     {
         if (request.Quantity <= 0) return Results.BadRequest("Quantity must be greater than zero.");
         if (request.UnitCost is < 0) return Results.BadRequest("Unit cost cannot be negative.");
@@ -499,12 +517,76 @@ public static class InventoryEndpoints
         try
         {
             var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+            var (_, decimalPlaces) = await TransactionLedgerService.GetShopCurrencyAsync(context, shopId, cancellationToken);
             var item = await context.InventoryItems.FirstOrDefaultAsync(item => item.Id == id && item.ShopId == shopId, cancellationToken);
             if (item is null) return Results.NotFound();
 
+            FinancialPocket? purchasePocket = null;
+            TaxRate? taxRate = null;
+            if (request.RecordAsPurchase)
+            {
+                if (!request.PocketId.HasValue)
+                    return Results.BadRequest("Finance account (pocketId) is required when recording stock-in as a purchase.");
+
+                var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, DateTimeOffset.UtcNow, cancellationToken);
+                if (closedError is not null) return Results.BadRequest(closedError);
+
+                purchasePocket = await context.FinancialPockets
+                    .FirstOrDefaultAsync(p => p.Id == request.PocketId.Value && p.ShopId == shopId && p.IsActive, cancellationToken);
+                if (purchasePocket is null)
+                    return Results.BadRequest("Selected finance account was not found or is archived.");
+
+                if (request.TaxRateId is > 0)
+                {
+                    taxRate = await context.TaxRates.AsNoTracking()
+                        .FirstOrDefaultAsync(t => t.Id == request.TaxRateId.Value && t.ShopId == shopId && t.IsActive, cancellationToken);
+                    if (taxRate is null)
+                        return Results.BadRequest("Selected tax rate was not found or is inactive.");
+                }
+            }
+
+            var effectiveUnitCost = request.UnitCost ?? item.CostPrice;
+            if (request.UnitCost.HasValue && request.UnitCost.Value > 0m)
+            {
+                item.CostPrice = FinancialLedgerCalculator.ComputeWeightedAverageCost(
+                    item.OnHandQuantity,
+                    item.CostPrice,
+                    request.Quantity,
+                    effectiveUnitCost,
+                    decimalPlaces);
+                item.PurchasePrice = FinancialLedgerCalculator.RoundMoney(effectiveUnitCost, decimalPlaces);
+            }
+
             item.OnHandQuantity += request.Quantity;
             item.StockVersion++;
-            context.InventoryMovements.Add(NewMovement(shopId, item.Id, InventoryMovementType.StockIn, request.Quantity, request.UnitCost, request.Reason));
+            var movement = NewMovement(shopId, item.Id, InventoryMovementType.StockIn, request.Quantity, request.UnitCost, request.Reason);
+            context.InventoryMovements.Add(movement);
+
+            if (purchasePocket is not null && effectiveUnitCost > 0m)
+            {
+                var actorRaw = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
+                var actorUserId = int.TryParse(actorRaw, out var uid) ? uid : 1;
+                var calcMode = string.Equals(request.TaxCalculationMode?.Trim(), nameof(TaxCalculationMode.Inclusive), StringComparison.OrdinalIgnoreCase)
+                    ? TaxCalculationMode.Inclusive
+                    : TaxCalculationMode.Exclusive;
+
+                await TransactionLedgerService.RecordInventoryStockInPurchaseAsync(
+                    context,
+                    shopId,
+                    item,
+                    movement,
+                    request.Quantity,
+                    effectiveUnitCost,
+                    purchasePocket.Id,
+                    request.SupplierName,
+                    request.InvoiceNumber,
+                    request.Reason,
+                    actorUserId,
+                    taxRate,
+                    calcMode,
+                    cancellationToken);
+            }
+
             await context.SaveChangesAsync(cancellationToken);
             await activityLogger.LogAsync("InventoryItem", item.Id, "InventoryStockIn", $"Stock added: {item.Name}", request.Reason, cancellationToken: cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -624,6 +706,7 @@ public static class InventoryEndpoints
                 InventoryItemId = item.Id,
                 Quantity = request.Quantity,
                 UnitPriceSnapshot = item.FixedSalePrice > 0 ? item.FixedSalePrice : item.SalePrice,
+                IsTaxExempt = request.IsTaxExempt,
                 Notes = TrimOrNull(request.Notes)
             };
             item.ReservedQuantity += request.Quantity;
@@ -806,7 +889,8 @@ public static class InventoryEndpoints
                 usage.ReturnedQuantity,
                 Status(usage.Quantity, usage.ConsumedQuantity, usage.ReleasedQuantity, usage.ReturnedQuantity),
                 usage.Notes,
-                usage.UnitPriceSnapshot ?? (usage.InventoryItem.FixedSalePrice > 0 ? usage.InventoryItem.FixedSalePrice : usage.InventoryItem.SalePrice)))
+                usage.UnitPriceSnapshot ?? (usage.InventoryItem.FixedSalePrice > 0 ? usage.InventoryItem.FixedSalePrice : usage.InventoryItem.SalePrice),
+                usage.IsTaxExempt))
             .ToList();
     }
 

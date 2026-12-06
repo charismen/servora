@@ -15,6 +15,7 @@
 		taxInputFromPercent,
 		taxPercentFromInput
 	} from '$lib/utils/inventory-tax';
+	import { CURRENCIES } from '$lib/utils/currency';
 	import { handlePhoneInput, handlePhonePaste } from '$lib/utils/phone';
 	import type { InventoryTaxMode } from '$lib/types/settings';
 	import type { ActionData, PageData } from './$types';
@@ -275,6 +276,13 @@
 		</a>
 		<div class="h-4 w-px bg-stone shrink-0 mx-1"></div>
 		<a
+			href="/app/settings/finance"
+			class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-caption font-medium whitespace-nowrap transition-all shrink-0 text-secondary hover:text-primary hover:bg-ash cursor-pointer"
+		>
+			<span class="material-symbols-outlined text-[17px]">account_balance_wallet</span>
+			<span>{t('settings.finance.cardTitle')}</span>
+		</a>
+		<a
 			href="/app/settings/service-statuses"
 			class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-caption font-medium whitespace-nowrap transition-all shrink-0 text-secondary hover:text-primary hover:bg-ash cursor-pointer"
 		>
@@ -409,15 +417,15 @@
 
 					<div class="space-y-1 block">
 						<label class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block" for="currencyCode">{t('settings.currency')}</label>
-						<Dropdown name="currencyCode" bind:value={currencyCodeDraft} options={[
-							{ value: 'IDR', label: t('settings.currencyIdr') },
-							{ value: 'USD', label: t('settings.currencyUsd') },
-							{ value: 'SGD', label: t('settings.currencySgd') },
-							{ value: 'EUR', label: t('settings.currencyEur') },
-							{ value: 'MYR', label: t('settings.currencyMyr') },
-							{ value: 'GBP', label: t('settings.currencyGbp') },
-							{ value: 'AUD', label: t('settings.currencyAud') },
-						]} />
+						<Dropdown
+							name="currencyCode"
+							bind:value={currencyCodeDraft}
+							searchable={true}
+							options={CURRENCIES.map((c) => ({
+								value: c.code,
+								label: `${c.code} — ${c.name} (${c.symbol})${c.isAsean ? ' [ASEAN]' : ''}`
+							}))}
+						/>
 					</div>
 
 					<!-- Inventory Pricing Defaults Box -->

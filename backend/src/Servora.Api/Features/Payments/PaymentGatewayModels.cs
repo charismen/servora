@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Users;
 using Servora.Api.Features.ServiceTickets;
 using Servora.Api.Features.Shops;
@@ -46,6 +47,8 @@ public class WorkspacePaymentGateway : IAuditableEntity
     public int DefaultLinkExpiryHours { get; set; } = 24;
     public bool EnablePublicTrackingPayment { get; set; }
     public bool RequirePhoneVerificationForPublicPayment { get; set; } = true;
+    public int? SettlementPocketId { get; set; }
+    public FinancialPocket? SettlementPocket { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 }
@@ -112,6 +115,7 @@ public class WorkspacePaymentGatewayConfiguration : IEntityTypeConfiguration<Wor
         builder.Property(x => x.DefaultLinkExpiryHours).HasColumnName("default_link_expiry_hours").HasDefaultValue(24);
         builder.Property(x => x.EnablePublicTrackingPayment).HasColumnName("enable_public_tracking_payment").HasDefaultValue(false);
         builder.Property(x => x.RequirePhoneVerificationForPublicPayment).HasColumnName("require_phone_verification_for_public_payment").HasDefaultValue(true);
+        builder.Property(x => x.SettlementPocketId).HasColumnName("settlement_pocket_id");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 
@@ -122,6 +126,11 @@ public class WorkspacePaymentGatewayConfiguration : IEntityTypeConfiguration<Wor
             .WithMany()
             .HasForeignKey(x => x.ShopId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.SettlementPocket)
+            .WithMany()
+            .HasForeignKey(x => x.SettlementPocketId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 

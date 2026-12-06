@@ -27,7 +27,13 @@ public sealed record WorkspaceFeatureConfig(
     bool EnableFieldService,
     ServiceLocationType DefaultServiceLocationType,
     bool EnablePreventiveMaintenance,
-    string[] AttachmentTypes);
+    string[] AttachmentTypes,
+    bool EnableFinance = true,
+    bool EnableStandaloneSales = true,
+    bool EnableOperationalFloats = false,
+    bool EnableExternalReconciliation = false,
+    bool EnableMonthEndClose = true,
+    bool EnableProfitDistribution = false);
 
 public sealed record TerminologyLabels(
     string AssetSingular,
@@ -405,7 +411,13 @@ public static class IndustryBlueprintCatalog
                 EnableFieldService: true,
                 DefaultServiceLocationType: ServiceLocationType.OnSite,
                 EnablePreventiveMaintenance: true,
-                AttachmentTypes: ["SiteLocation", "EquipmentTag", "SafetyCheck", "GaugeReading", "Damage", "BeforeRepair", "AfterRepair", "Other"]),
+                AttachmentTypes: ["SiteLocation", "EquipmentTag", "SafetyCheck", "GaugeReading", "Damage", "BeforeRepair", "AfterRepair", "Other"],
+                EnableFinance: false,
+                EnableStandaloneSales: false,
+                EnableOperationalFloats: false,
+                EnableExternalReconciliation: false,
+                EnableMonthEndClose: false,
+                EnableProfitDistribution: false),
             Statuses:
             [
                 new("Logged", "#64748b", 1, IsInitial: true),
@@ -466,7 +478,13 @@ public static class IndustryBlueprintCatalog
                 EnableFieldService: true,
                 DefaultServiceLocationType: ServiceLocationType.InShop,
                 EnablePreventiveMaintenance: true,
-                AttachmentTypes: ["FrontView", "BackView", "SerialOrTag", "Damage", "BeforeRepair", "AfterRepair", "Receipt", "Other"]),
+                AttachmentTypes: ["FrontView", "BackView", "SerialOrTag", "Damage", "BeforeRepair", "AfterRepair", "Receipt", "Other"],
+                EnableFinance: true,
+                EnableStandaloneSales: false,
+                EnableOperationalFloats: false,
+                EnableExternalReconciliation: false,
+                EnableMonthEndClose: true,
+                EnableProfitDistribution: false),
             Statuses:
             [
                 new("Open", "#64748b", 1, IsInitial: true),
@@ -526,17 +544,34 @@ public static class IndustryBlueprintCatalog
             return defaults with
             {
                 ShowBillingAndPayments = false,
-                ShowCustomerApprovals = false
+                ShowCustomerApprovals = false,
+                EnableFinance = false,
+                EnableStandaloneSales = false,
+                EnableMonthEndClose = false
             };
         }
 
-        if (operatingMode is OperatingMode.Commercial or OperatingMode.Hybrid &&
-            string.Equals(blueprintKey?.Trim(), "facility_internal", StringComparison.OrdinalIgnoreCase))
+        if (operatingMode == OperatingMode.Hybrid)
         {
             return defaults with
             {
                 ShowBillingAndPayments = true,
-                ShowCustomerApprovals = true
+                ShowCustomerApprovals = true,
+                EnableFinance = true,
+                EnableStandaloneSales = false,
+                EnableMonthEndClose = true
+            };
+        }
+
+        if (operatingMode == OperatingMode.Commercial)
+        {
+            return defaults with
+            {
+                ShowBillingAndPayments = true,
+                ShowCustomerApprovals = true,
+                EnableFinance = true,
+                EnableStandaloneSales = true,
+                EnableMonthEndClose = true
             };
         }
 
@@ -556,11 +591,32 @@ public static class IndustryBlueprintCatalog
                 var parsed = JsonSerializer.Deserialize<WorkspaceFeatureConfig>(json, JsonOptions);
                 if (parsed is not null)
                 {
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+                    bool ReadBoolOrFallback(string camelName, bool defaultVal)
+                    {
+                        foreach (var prop in root.EnumerateObject())
+                        {
+                            if (string.Equals(prop.Name, camelName, StringComparison.OrdinalIgnoreCase) &&
+                                prop.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                            {
+                                return prop.Value.GetBoolean();
+                            }
+                        }
+                        return defaultVal;
+                    }
+
                     return parsed with
                     {
                         QuickAccessoriesEn = parsed.QuickAccessoriesEn ?? fallback.QuickAccessoriesEn,
                         QuickAccessoriesId = parsed.QuickAccessoriesId ?? fallback.QuickAccessoriesId,
-                        AttachmentTypes = parsed.AttachmentTypes is { Length: > 0 } ? parsed.AttachmentTypes : fallback.AttachmentTypes
+                        AttachmentTypes = parsed.AttachmentTypes is { Length: > 0 } ? parsed.AttachmentTypes : fallback.AttachmentTypes,
+                        EnableFinance = ReadBoolOrFallback("enableFinance", fallback.EnableFinance),
+                        EnableStandaloneSales = ReadBoolOrFallback("enableStandaloneSales", fallback.EnableStandaloneSales),
+                        EnableOperationalFloats = ReadBoolOrFallback("enableOperationalFloats", fallback.EnableOperationalFloats),
+                        EnableExternalReconciliation = ReadBoolOrFallback("enableExternalReconciliation", fallback.EnableExternalReconciliation),
+                        EnableMonthEndClose = ReadBoolOrFallback("enableMonthEndClose", fallback.EnableMonthEndClose),
+                        EnableProfitDistribution = ReadBoolOrFallback("enableProfitDistribution", fallback.EnableProfitDistribution)
                     };
                 }
             }

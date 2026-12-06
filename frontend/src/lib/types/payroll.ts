@@ -90,6 +90,25 @@ export interface WorkerPayrollRow {
 	totalAdjustments: number;
 	adjustments: PayrollAdjustmentItem[];
 	finalPayableAmount: number;
+	paidAmount?: number;
+	remainingToPay?: number;
+	isPaid?: boolean;
+}
+
+export interface PayrollPayoutItem {
+	id: number;
+	shopUserId: number;
+	workerName: string;
+	periodStart: string;
+	periodEnd: string;
+	amount: number;
+	pocketId: number;
+	pocketName: string;
+	paidAt: string;
+	referenceNumber?: string | null;
+	notes?: string | null;
+	isVoided: boolean;
+	voidReason?: string | null;
 }
 
 export interface PayrollSummaryTotals {
@@ -101,6 +120,8 @@ export interface PayrollSummaryTotals {
 	totalBonuses: number;
 	totalAdjustments: number;
 	totalPayableAmount: number;
+	totalPaidAmount?: number;
+	totalRemainingToPay?: number;
 }
 
 export interface PayrollSummary {
@@ -115,7 +136,7 @@ export interface WorkerPayrollSlip {
 	shopName: string;
 	shopAddress: string;
 	shopPhone: string;
-	currencyCode: 'IDR' | 'USD';
+	currencyCode: string;
 	from: string;
 	to: string;
 	cycle: string;

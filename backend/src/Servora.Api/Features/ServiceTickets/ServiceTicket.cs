@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Servora.Api.Features.Customers;
 using Servora.Api.Features.Devices;
 using Servora.Api.Features.Dispatch;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Users;
 using Servora.Api.Features.ServiceStatuses;
 using Servora.Api.Features.Shops;
@@ -83,6 +84,12 @@ public class ServiceTicket : IAuditableEntity
     public decimal? TotalAmount { get; set; }
     public decimal AmountPaid { get; set; }
     public decimal DiscountAmount { get; set; }
+    public int? TaxRateId { get; set; }
+    public TaxRate? TaxRate { get; set; }
+    public string? TaxRateNameSnapshot { get; set; }
+    public decimal TaxRatePercent { get; set; }
+    public TaxCalculationMode TaxCalculationMode { get; set; } = TaxCalculationMode.Exclusive;
+    public decimal TaxAmount { get; set; }
     public bool IsTotalManuallyOverridden { get; set; }
     public string? PickupOverrideReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -134,23 +141,28 @@ public class ServiceTicketConfiguration : IEntityTypeConfiguration<ServiceTicket
         builder.Property(ticket => ticket.DispatchStatus).HasColumnName("dispatch_status").HasConversion<string>().IsRequired().HasMaxLength(30).HasDefaultValue(DispatchStatus.Unscheduled);
         builder.Property(ticket => ticket.VisitStartedAt).HasColumnName("visit_started_at");
         builder.Property(ticket => ticket.VisitCompletedAt).HasColumnName("visit_completed_at");
-        builder.Property(ticket => ticket.DispatchNotes).HasColumnName("dispatch_notes").HasMaxLength(1000);
+        builder.Property(ticket => ticket.DispatchNotes).HasColumnName("dispatch_notes").HasColumnType("text");
         builder.Property(ticket => ticket.ParentTicketId).HasColumnName("parent_ticket_id");
         builder.Property(ticket => ticket.Complaint).IsRequired().HasMaxLength(2000);
-        builder.Property(ticket => ticket.InitialDiagnosis).HasMaxLength(2000);
+        builder.Property(ticket => ticket.InitialDiagnosis).HasColumnType("text");
         builder.Property(ticket => ticket.PhysicalConditionNotes).HasColumnType("text");
         builder.Property(ticket => ticket.AccessorySummary).HasColumnType("text");
         builder.Property(ticket => ticket.PhotoNotes).HasColumnType("text");
         builder.Property(ticket => ticket.SecurityPasscode).HasMaxLength(200);
         builder.Property(ticket => ticket.SecurityPattern).HasMaxLength(100);
         builder.Property(ticket => ticket.PreRepairChecklist).HasColumnType("text");
-        builder.Property(ticket => ticket.Diagnosis).HasMaxLength(4000);
-        builder.Property(ticket => ticket.RepairNotes).HasMaxLength(4000);
-        builder.Property(ticket => ticket.WarrantyTerms).HasMaxLength(1000);
+        builder.Property(ticket => ticket.Diagnosis).HasColumnType("text");
+        builder.Property(ticket => ticket.RepairNotes).HasColumnType("text");
+        builder.Property(ticket => ticket.WarrantyTerms).HasColumnType("text");
         builder.Property(ticket => ticket.PaymentStatus).HasConversion<string>().IsRequired().HasMaxLength(30);
         builder.Property(ticket => ticket.TotalAmount).HasPrecision(18, 2);
         builder.Property(ticket => ticket.AmountPaid).HasPrecision(18, 2);
         builder.Property(ticket => ticket.DiscountAmount).HasPrecision(18, 2);
+        builder.Property(ticket => ticket.TaxRateId).HasColumnName("tax_rate_id");
+        builder.Property(ticket => ticket.TaxRateNameSnapshot).HasColumnName("tax_rate_name_snapshot").HasMaxLength(80);
+        builder.Property(ticket => ticket.TaxRatePercent).HasColumnName("tax_rate_percent").HasPrecision(9, 4);
+        builder.Property(ticket => ticket.TaxCalculationMode).HasColumnName("tax_calculation_mode").HasConversion<string>().IsRequired().HasMaxLength(20).HasDefaultValue(TaxCalculationMode.Exclusive);
+        builder.Property(ticket => ticket.TaxAmount).HasColumnName("tax_amount").HasPrecision(18, 2);
         builder.Property(ticket => ticket.PickupOverrideReason).HasMaxLength(500);
 
         builder.HasIndex(ticket => new { ticket.ShopId, ticket.TicketNumber }).IsUnique();
@@ -196,6 +208,10 @@ public class ServiceTicketConfiguration : IEntityTypeConfiguration<ServiceTicket
         builder.HasOne(ticket => ticket.ParentTicket)
             .WithMany()
             .HasForeignKey(ticket => ticket.ParentTicketId)
+            .OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(ticket => ticket.TaxRate)
+            .WithMany()
+            .HasForeignKey(ticket => ticket.TaxRateId)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }

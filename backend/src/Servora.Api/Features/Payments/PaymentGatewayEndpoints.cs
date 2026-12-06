@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Servora.Api.Features.Finance;
 using Servora.Api.Features.Identity.Permissions;
 using Servora.Api.Features.ServiceTickets;
 using Servora.Api.Infrastructure.Activity;
@@ -30,7 +31,9 @@ public static class PaymentGatewayEndpoints
         bool WorkspaceEligible,
         string? WorkspaceEligibilityReason,
         bool EncryptionKeyConfigured,
-        bool CanStoreSecrets);
+        bool CanStoreSecrets,
+        int? SettlementPocketId = null,
+        string? SettlementPocketName = null);
 
     public sealed record UpdatePaymentGatewaySettingsRequest(
         string Provider,
@@ -42,7 +45,8 @@ public static class PaymentGatewayEndpoints
         bool ClearWebhookSecret,
         int DefaultLinkExpiryHours,
         bool EnablePublicTrackingPayment,
-        bool RequirePhoneVerificationForPublicPayment);
+        bool RequirePhoneVerificationForPublicPayment,
+        int? SettlementPocketId = null);
 
     public sealed record CreatePaymentLinkRequest(
         decimal? Amount,
@@ -145,7 +149,13 @@ public static class PaymentGatewayEndpoints
     {
         var workspace = await shopContext.GetCurrentWorkspaceAsync(cancellationToken);
         var config = await checkoutService.GetOrCreateGatewayConfigAsync(workspace.Id, cancellationToken);
-        return Results.Ok(ToSettingsDto(httpContext, workspace, config, secretProtector));
+        var settlementPocketName = config.SettlementPocketId.HasValue
+            ? await context.FinancialPockets.AsNoTracking()
+                .Where(p => p.Id == config.SettlementPocketId.Value && p.ShopId == workspace.Id)
+                .Select(p => p.Name)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+        return Results.Ok(ToSettingsDto(httpContext, workspace, config, secretProtector, settlementPocketName));
     }
 
     private static async Task<IResult> UpdateSettingsAsync(
@@ -227,6 +237,23 @@ public static class PaymentGatewayEndpoints
         config.EnablePublicTrackingPayment = effectiveEnabled && request.EnablePublicTrackingPayment;
         config.RequirePhoneVerificationForPublicPayment = request.RequirePhoneVerificationForPublicPayment;
 
+        string? settlementPocketName = null;
+        if (request.SettlementPocketId is > 0)
+        {
+            var pocket = await context.FinancialPockets.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == request.SettlementPocketId.Value && p.ShopId == workspace.Id && p.IsActive, cancellationToken);
+            if (pocket is null)
+            {
+                return Results.BadRequest("Selected settlement finance account was not found or is archived.");
+            }
+            config.SettlementPocketId = pocket.Id;
+            settlementPocketName = pocket.Name;
+        }
+        else
+        {
+            config.SettlementPocketId = null;
+        }
+
         await context.SaveChangesAsync(cancellationToken);
         await activityLogger.LogAsync(
             "Settings",
@@ -238,11 +265,12 @@ public static class PaymentGatewayEndpoints
                 provider = config.Provider.ToString(),
                 environment = config.Environment.ToString(),
                 isEnabled = config.IsEnabled,
-                enablePublicTrackingPayment = config.EnablePublicTrackingPayment
+                enablePublicTrackingPayment = config.EnablePublicTrackingPayment,
+                settlementPocketId = config.SettlementPocketId
             }),
             cancellationToken: cancellationToken);
 
-        return Results.Ok(ToSettingsDto(httpContext, workspace, config, secretProtector));
+        return Results.Ok(ToSettingsDto(httpContext, workspace, config, secretProtector, settlementPocketName));
     }
 
     private static async Task<IResult> RotateWebhookTokenAsync(
@@ -722,7 +750,8 @@ public static class PaymentGatewayEndpoints
         HttpContext httpContext,
         Shops.Shop workspace,
         WorkspacePaymentGateway config,
-        ISecretProtector secretProtector)
+        ISecretProtector secretProtector,
+        string? settlementPocketName = null)
     {
         var (eligible, reason) = PaymentCheckoutService.EvaluateWorkspaceEligibility(workspace);
         var providerSegment = config.Provider == PaymentGatewayProvider.None
@@ -746,7 +775,9 @@ public static class PaymentGatewayEndpoints
             WorkspaceEligible: eligible,
             WorkspaceEligibilityReason: reason,
             EncryptionKeyConfigured: secretProtector.IsEncryptionKeyConfigured,
-            CanStoreSecrets: secretProtector.CanStoreSecrets);
+            CanStoreSecrets: secretProtector.CanStoreSecrets,
+            SettlementPocketId: config.SettlementPocketId,
+            SettlementPocketName: settlementPocketName);
     }
 
     private static string ResolvePublicFrontendBaseUrl(IConfiguration configuration, HttpContext httpContext)

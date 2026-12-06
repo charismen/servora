@@ -24,7 +24,18 @@ export const actions: Actions = {
 		try {
 			const token = cookies.get('servora_session');
 			const form = await request.formData();
-			payload = readSettingsForm(form);
+			const existing = await serverApiRequest<ShopProfileSettings>(fetch, '/settings/shop-profile', { token }).catch(() => null);
+			payload = {
+				...(existing ?? {}),
+				...readSettingsForm(form),
+				countryCode: existing?.countryCode ?? 'ID',
+				taxEnabled: existing?.taxEnabled ?? false,
+				taxLabel: existing?.taxLabel ?? 'PPN',
+				taxRegistrationNumber: existing?.taxRegistrationNumber ?? '',
+				defaultTaxCalculationMode: existing?.defaultTaxCalculationMode ?? 'Exclusive',
+				defaultSalesTaxRateId: existing?.defaultSalesTaxRateId ?? null,
+				defaultPurchaseTaxRateId: existing?.defaultPurchaseTaxRateId ?? null
+			};
 			const logo = form.get('logo');
 			let settings = await serverApiRequest<ShopProfileSettings>(fetch, '/settings/shop-profile', {
 				method: 'PUT',

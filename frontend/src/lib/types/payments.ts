@@ -14,6 +14,8 @@ export interface PaymentGatewaySettings {
 	defaultLinkExpiryHours: number;
 	enablePublicTrackingPayment: boolean;
 	requirePhoneVerificationForPublicPayment: boolean;
+	settlementPocketId?: number | null;
+	settlementPocketName?: string | null;
 	workspaceEligible: boolean;
 	workspaceEligibilityReason?: string | null;
 	encryptionKeyConfigured: boolean;

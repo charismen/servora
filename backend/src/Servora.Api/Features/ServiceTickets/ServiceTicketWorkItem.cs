@@ -20,6 +20,7 @@ public class ServiceTicketWorkItem : IAuditableEntity
     public string? Description { get; set; }
     public decimal Quantity { get; set; } = 1m;
     public decimal UnitPrice { get; set; }
+    public bool IsTaxExempt { get; set; }
     public WorkItemStatus Status { get; set; } = WorkItemStatus.Approved;
     public bool IsCompleted { get; set; }
     public string? BonusTaskKey { get; set; }
@@ -62,6 +63,7 @@ public class ServiceTicketWorkItemConfiguration : IEntityTypeConfiguration<Servi
         builder.Property(item => item.Description).HasMaxLength(1000);
         builder.Property(item => item.Quantity).HasPrecision(18, 2);
         builder.Property(item => item.UnitPrice).HasPrecision(18, 2);
+        builder.Property(item => item.IsTaxExempt).HasColumnName("is_tax_exempt").HasDefaultValue(false);
         builder.Property(item => item.Status).HasConversion<string>().IsRequired().HasMaxLength(30);
         builder.Property(item => item.BonusTaskKey).HasMaxLength(60);
         builder.Property(item => item.DeviceCategoryOverride).HasMaxLength(20);
