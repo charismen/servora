@@ -52,6 +52,23 @@ public class InventoryPricingCalculatorTests
         result.FixedSalePrice.Should().Be(1_500_000m);
     }
 
+    [Theory]
+    [InlineData(1, 8)]
+    [InlineData(0.05, 8.25)]
+    [InlineData(0.01, 8.25)]
+    public void Calculate_SupportsFractionalIncrementsForTwoDecimalCurrencies(double increment, double expected)
+    {
+        var result = InventoryPricingCalculator.Calculate(new InventoryPricingInput(
+            PurchasePrice: 5m,
+            ShippingCost: 0m,
+            ServiceFee: 0m,
+            MarginPercent: 50m,
+            TaxPercent: 10m,
+            RoundingIncrement: (decimal)increment));
+
+        result.FixedSalePrice.Should().Be((decimal)expected);
+    }
+
     [Fact]
     public void Validate_ReturnsErrorsForNegativeInputs()
     {

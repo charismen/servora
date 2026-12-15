@@ -409,12 +409,13 @@ public sealed class BlueprintProvisioningService
             .ToListAsync(cancellationToken);
 
         var existingSet = existingKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var localeDefaults = CurrencyCountryCatalog.GetSetupSettingDefaults(workspace.CountryCode, workspace.CurrencyCode);
 
         foreach (var (key, defaultValue) in ShopProfileSettingKeys.Defaults)
         {
             if (existingSet.Contains(key)) continue;
 
-            var value = key switch
+            var value = localeDefaults.TryGetValue(key, out var localeValue) ? localeValue : key switch
             {
                 ShopProfileSettingKeys.ShopName => workspace.Name,
                 ShopProfileSettingKeys.PhoneNumber => workspace.PhoneNumber ?? defaultValue,

@@ -306,6 +306,9 @@ public static class OrganizationWorkspaceEndpoints
             workspace.Slug = await EnsureUniqueSlugAsync(context, request.WorkspaceSlug, workspace.Id, cancellationToken);
         }
 
+        var previousCountryCode = workspace.CountryCode;
+        var previousCurrencyCode = workspace.CurrencyCode;
+
         workspace.PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? workspace.PhoneNumber : request.PhoneNumber.Trim();
         workspace.Address = string.IsNullOrWhiteSpace(request.Address) ? workspace.Address : request.Address.Trim();
         workspace.OperatingMode = request.OperatingMode;
@@ -341,6 +344,17 @@ public static class OrganizationWorkspaceEndpoints
         if (!string.IsNullOrWhiteSpace(workspace.Address))
         {
             await UpsertSettingAsync(context, workspace.Id, ShopProfileSettingKeys.Address, workspace.Address, cancellationToken);
+        }
+
+        // Setup picked a different currency/country than the seeded workspace: re-derive locale-driven
+        // defaults (rounding increment, default tax) so they don't keep the previous (e.g. IDR) values.
+        if (!string.Equals(previousCurrencyCode, workspace.CurrencyCode, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(previousCountryCode, workspace.CountryCode, StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var (key, value) in CurrencyCountryCatalog.GetSetupSettingDefaults(workspace.CountryCode, workspace.CurrencyCode))
+            {
+                await UpsertSettingAsync(context, workspace.Id, key, value, cancellationToken);
+            }
         }
 
         await context.SaveChangesAsync(cancellationToken);

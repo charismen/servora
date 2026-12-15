@@ -90,7 +90,7 @@ public static class UpdateShopProfileSettings
                     || string.Equals(mode.Trim(), "Percentage", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(mode.Trim(), "Multiplier", StringComparison.OrdinalIgnoreCase))
                 .WithMessage("Tax mode must be Percentage or Multiplier.");
-            RuleFor(request => request.InventoryRoundingIncrement).InclusiveBetween(1, 1000000);
+            RuleFor(request => request.InventoryRoundingIncrement).InclusiveBetween(0.01m, 1000000m);
             RuleFor(request => request.InventoryDefaultUnit).NotEmpty().MaximumLength(20);
             RuleFor(request => request.OperationalOpenTime)
                 .Must(value => string.IsNullOrWhiteSpace(value) || TimeOnly.TryParseExact(value.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
