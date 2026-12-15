@@ -14,6 +14,7 @@
 	} from '$lib/utils/inventory-tax';
 	import type { InventoryCategory, InventoryItem } from '$lib/types/inventory';
 	import type { InventoryTaxMode } from '$lib/types/settings';
+	import { getDefaultRoundingIncrement } from '$lib/utils/currency';
 
 	const ITEM_TYPES = [
 		'SparePart',
@@ -36,7 +37,7 @@
 		currencyCode = 'IDR',
 		defaultTaxPercent = 11,
 		defaultTaxMode = 'Percentage' as InventoryTaxMode,
-		roundingIncrement = 1000,
+		roundingIncrement,
 		defaultUnit = 'pcs',
 		action = '?/saveItem',
 		onclose
@@ -71,7 +72,10 @@
 								: '$'
 	);
 	const taxPresets = $derived(getTaxPresets(currencyCode));
-	const stepRounding = $derived(Math.max(1, Number(roundingIncrement) || 1000));
+	// Fractional increments (e.g. 0.05) are valid; only fall back to the currency default when unset/invalid.
+	const stepRounding = $derived(
+		Number(roundingIncrement) > 0 ? Number(roundingIncrement) : getDefaultRoundingIncrement(currencyCode)
+	);
 	const isEdit = $derived(Boolean(item));
 
 	let skuInput = $state<HTMLInputElement | null>(null);
@@ -152,7 +156,8 @@
 		const priceBeforeTax = hpp + f + marginAmount;
 		const taxAmount = (priceBeforeTax * tx) / 100;
 		const priceAfterTax = priceBeforeTax + taxAmount;
-		const calculatedSalePrice = Math.round(priceAfterTax / stepRounding) * stepRounding;
+		// toFixed trims float noise from fractional increments (0.05 * 165 = 8.250000000000002).
+		const calculatedSalePrice = Number((Math.round(priceAfterTax / stepRounding) * stepRounding).toFixed(6));
 		return { hpp, marginAmount, priceBeforeTax, taxAmount, priceAfterTax, calculatedSalePrice };
 	}
 
