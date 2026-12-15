@@ -15,7 +15,7 @@
 		taxInputFromPercent,
 		taxPercentFromInput
 	} from '$lib/utils/inventory-tax';
-	import { CURRENCIES } from '$lib/utils/currency';
+	import { CURRENCIES, getDefaultRoundingIncrement } from '$lib/utils/currency';
 	import { handlePhoneInput, handlePhonePaste } from '$lib/utils/phone';
 	import type { InventoryTaxMode } from '$lib/types/settings';
 	import type { ActionData, PageData } from './$types';
@@ -471,7 +471,7 @@
 							</label>
 							<label class="space-y-1.5 block">
 								<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block leading-4">{t('settings.inventoryRoundingIncrement')}</span>
-								<input name="inventoryRoundingIncrement" type="number" min="1" step="1" value={settings.inventoryRoundingIncrement ?? 1000} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm font-mono tabular-nums text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary" />
+								<input name="inventoryRoundingIncrement" type="number" min="0.01" step="any" value={settings.inventoryRoundingIncrement ?? getDefaultRoundingIncrement(settings.currencyCode)} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm font-mono tabular-nums text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary" />
 							</label>
 							<label class="space-y-1.5 block">
 								<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block leading-4">{t('settings.inventoryDefaultUnit')}</span>

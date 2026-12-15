@@ -1,3 +1,4 @@
+using System.Globalization;
 using Servora.Api.Features.Finance;
 
 namespace Servora.Api.Features.Settings;
@@ -403,6 +404,21 @@ public static class CurrencyCountryCatalog
     public static int GetDecimalPlaces(string? code) => GetCurrency(code).DecimalPlaces;
 
     public static decimal GetDefaultRoundingIncrement(string? code) => GetCurrency(code).DefaultRoundingIncrement;
+
+    /// <summary>
+    /// Currency/country-driven workspace settings applied at setup, so a new workspace starts with
+    /// defaults that match its locale instead of the static (IDR-tuned) ones in <see cref="ShopProfileSettingKeys.Defaults"/>.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> GetSetupSettingDefaults(string? countryCode, string? currencyCode)
+    {
+        var defaultTax = GetCountry(countryCode).TaxPresets.FirstOrDefault(p => p.IsDefault)?.RatePercent ?? 0m;
+
+        return new Dictionary<string, string>
+        {
+            [ShopProfileSettingKeys.InventoryRoundingIncrement] = GetDefaultRoundingIncrement(currencyCode).ToString(CultureInfo.InvariantCulture),
+            [ShopProfileSettingKeys.InventoryDefaultTaxPercent] = defaultTax.ToString(CultureInfo.InvariantCulture)
+        };
+    }
 
     public static bool IsSupportedCountry(string? code)
     {

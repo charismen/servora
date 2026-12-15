@@ -65,4 +65,15 @@ public class CurrencyCountryCatalogTests
         var fallback = CurrencyCountryCatalog.GetCurrency("UNKNOWN");
         fallback.Code.Should().Be("IDR");
     }
+
+    [Theory]
+    [InlineData("ID", "IDR", "1000", "11")]
+    [InlineData("SG", "SGD", "1", "9")]
+    public void GetSetupSettingDefaults_FollowsCurrencyAndCountry(string country, string currency, string rounding, string tax)
+    {
+        var defaults = CurrencyCountryCatalog.GetSetupSettingDefaults(country, currency);
+
+        defaults[ShopProfileSettingKeys.InventoryRoundingIncrement].Should().Be(rounding);
+        defaults[ShopProfileSettingKeys.InventoryDefaultTaxPercent].Should().Be(tax);
+    }
 }
