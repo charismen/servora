@@ -116,7 +116,9 @@ public static class ReportsEndpoints
             {
                 ticket.Id,
                 ticket.TicketNumber,
-                ticket.CustomerNameSnapshot,
+                CustomerName = ticket.Customer != null && !string.IsNullOrWhiteSpace(ticket.Customer.FullName)
+                    ? ticket.Customer.FullName
+                    : ticket.CustomerNameSnapshot,
                 ticket.PaymentStatus,
                 ticket.AmountPaid,
                 ticket.TotalAmount,
@@ -156,7 +158,7 @@ public static class ReportsEndpoints
             .Select(ticket => new PaymentReportRowDto(
                 ticket.Id,
                 ticket.TicketNumber,
-                ticket.CustomerNameSnapshot,
+                ticket.CustomerName,
                 ticket.PaymentStatus.ToString(),
                 ticket.AmountPaid,
                 ticket.TotalAmount))

@@ -47,9 +47,15 @@ export const actions: Actions = {
 		const token = cookies.get('servora_session');
 		const form = await request.formData();
 		const id = Number(form.get('id'));
+		const linkedTransactionMode = form.get('linkedTransactionMode')?.toString().trim() ?? '';
+		const voidReason = form.get('voidReason')?.toString().trim() ?? '';
+		const qs = new URLSearchParams();
+		if (linkedTransactionMode) qs.set('linkedTransactionMode', linkedTransactionMode);
+		if (voidReason) qs.set('voidReason', voidReason);
+		const suffix = qs.toString() ? `?${qs.toString()}` : '';
 
 		try {
-			await serverApiRequest(fetch, `/service-tickets/${id}`, { method: 'DELETE', token });
+			await serverApiRequest(fetch, `/service-tickets/${id}${suffix}`, { method: 'DELETE', token });
 			return { success: true };
 		} catch (error) {
 			if (error instanceof ServerApiError) return fail(error.status, { message: error.message });

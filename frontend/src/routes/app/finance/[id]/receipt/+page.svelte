@@ -1,24 +1,26 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import SaleReceiptView from '$lib/components/finance/SaleReceiptView.svelte';
-	import Dropdown from '$lib/components/ui/dropdown/Dropdown.svelte';
 	import { createTranslator } from '$lib/i18n';
-	import type { PaperFormat } from '$lib/types/finance';
+	import {
+		RECEIPT_PAPER_FORMAT_META,
+		normalizeReceiptPaperFormat,
+		type ReceiptPaperFormat
+	} from '$lib/types/settings';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	const t = $derived(createTranslator(data.locale));
-	let paperFormat = $state<PaperFormat | string>(untrack(() => data.receipt.defaultPaperFormat || 'Thermal80mm'));
-
-	const paperOptions = [
-		{ value: 'Thermal58mm', label: 'Thermal 58mm' },
-		{ value: 'Thermal80mm', label: 'Thermal 80mm' },
-		{ value: 'A5', label: 'A5' },
-		{ value: 'A4', label: 'A4' }
-	];
+	let paperFormat = $state<ReceiptPaperFormat>(
+		untrack(() => normalizeReceiptPaperFormat(data.receipt.defaultPaperFormat))
+	);
+	let halfA4Exceeds = $state(false);
+	const activeMeta = $derived(
+		RECEIPT_PAPER_FORMAT_META.find((m) => m.id === paperFormat) ?? RECEIPT_PAPER_FORMAT_META[0]
+	);
 </script>
 
-<div class="space-y-md pb-xl max-w-4xl mx-auto">
+<div class="space-y-md pb-xl max-w-5xl mx-auto">
 	<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone bg-white p-3.5 shadow-2xs print:hidden">
 		<a
 			href="/app/finance"
@@ -28,11 +30,27 @@
 			<span>{t('finance.receipt.backToFinance')}</span>
 		</a>
 
-		<div class="flex items-center gap-2.5">
-			<span class="font-label-caps text-[11px] font-bold uppercase tracking-wider text-secondary">{t('finance.receipt.paperFormat')}:</span>
-			<div class="w-40">
-				<Dropdown id="paper-fmt" size="sm" bind:value={paperFormat} options={paperOptions} />
+		<div class="flex flex-wrap items-center gap-2.5">
+			<div class="inline-flex flex-wrap items-center p-0.5 rounded-lg border border-stone bg-ash/60 gap-0.5">
+				{#each RECEIPT_PAPER_FORMAT_META as meta (meta.id)}
+					<button
+						type="button"
+						onclick={() => (paperFormat = meta.id)}
+						class="px-2.5 py-1 rounded-md text-caption font-medium transition-all cursor-pointer inline-flex items-center gap-1 {paperFormat === meta.id ? 'bg-white text-primary font-semibold shadow-2xs' : 'text-secondary hover:text-primary'}"
+					>
+						<span class="material-symbols-outlined text-[14px]" aria-hidden="true">{meta.icon}</span>
+						<span>{t(meta.labelKey)}</span>
+					</button>
+				{/each}
 			</div>
+			<span class="inline-flex items-center gap-1.5 text-caption font-medium text-secondary bg-ash/60 px-2.5 py-1 rounded-full border border-stone/60">
+				<span class="w-1.5 h-1.5 rounded-full {paperFormat === 'a4_half' && halfA4Exceeds ? 'bg-amber-500' : 'bg-emerald-500'}"></span>
+				<span>
+					{paperFormat === 'a4_half' && halfA4Exceeds
+						? t('settings.receiptPaperDimA4Expanded')
+						: t(activeMeta.dimKey)}
+				</span>
+			</span>
 			<button
 				type="button"
 				onclick={() => window.print()}
@@ -44,5 +62,11 @@
 		</div>
 	</div>
 
-	<SaleReceiptView receipt={data.receipt} locale={data.locale} printable={true} {paperFormat} />
+	<SaleReceiptView
+		receipt={data.receipt}
+		locale={data.locale}
+		printable={true}
+		{paperFormat}
+		onHalfA4OverflowChange={(exceeds) => (halfA4Exceeds = exceeds)}
+	/>
 </div>

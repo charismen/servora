@@ -47,4 +47,33 @@ public class PrintTemplateSettingsTests : IClassFixture<IntegrationTestWebAppFac
         verify.ShowPhoneNumber.Should().BeFalse();
         verify.ShowPaymentSummary.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("A4", "a4_half")]
+    [InlineData("A5", "a4_half")]
+    [InlineData("a4_half", "a4_half")]
+    [InlineData("Thermal80mm", "thermal")]
+    [InlineData("thermal", "thermal")]
+    [InlineData("Thermal58mm", "thermal_58")]
+    [InlineData("thermal_58", "thermal_58")]
+    [InlineData("dotmatrix_full", "dotmatrix_full")]
+    [InlineData("dotmatrix_prs", "dotmatrix_prs")]
+    public async Task UpdatePrintTemplateSettings_ShouldNormalizePaperFormats(string input, string expected)
+    {
+        var update = await _client.PutAsJsonAsync("/api/v1/settings/print-template", new
+        {
+            termsAndConditions = "Standard terms",
+            showPhysicalCondition = true,
+            showAccessories = true,
+            showPhotoNotes = true,
+            showQrCode = true,
+            showPhoneNumber = true,
+            showPaymentSummary = true,
+            defaultPaperFormat = input
+        });
+
+        update.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updated = await update.Content.ReadFromJsonAsync<PrintTemplateSettings>();
+        updated!.DefaultPaperFormat.Should().Be(expected);
+    }
 }

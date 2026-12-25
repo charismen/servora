@@ -112,6 +112,7 @@ public static class Login
         })
         .WithName("Login")
         .WithOpenApi()
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .RequireRateLimiting("AuthLogin");
     }
 }

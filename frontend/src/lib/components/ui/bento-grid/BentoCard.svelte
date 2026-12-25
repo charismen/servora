@@ -55,10 +55,10 @@
 	<div class="pointer-events-none absolute bottom-0 flex w-full translate-y-10 transform-gpu flex-row items-center p-4 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 z-20">
 		<a
 			href={href}
-			class="pointer-events-auto inline-flex items-center gap-1 text-sm font-semibold text-neutral-700 dark:text-neutral-300 hover:underline"
+			class="group/link pointer-events-auto inline-flex items-center gap-1 text-sm font-semibold text-neutral-700 dark:text-neutral-300"
 		>
-			{cta}
-			<span class="material-symbols-outlined text-[16px] transition-transform duration-300 group-hover:translate-x-1">arrow_forward</span>
+			<span class="group-hover/link:underline underline-offset-2">{cta}</span>
+			<span class="material-symbols-outlined text-[16px] transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true">arrow_forward</span>
 		</a>
 	</div>
 	

@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using Servora.Api.Features.Identity.Auth;
@@ -30,7 +33,9 @@ using Servora.Api.Infrastructure.Security;
 using FluentValidation;
 using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -120,6 +125,16 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 var jwtSettings = builder.Configuration.GetSection("Jwt");
+var jwtKey = jwtSettings["Key"];
+if (builder.Environment.IsProduction()
+    && (string.IsNullOrWhiteSpace(jwtKey)
+        || jwtKey.Length < 32
+        || jwtKey == "change-me-to-a-long-random-secret-key-at-least-32-chars"
+        || jwtKey == "this-is-a-super-secret-key-for-jwt-authentication-in-development"
+        || jwtKey == "super-secret-key-that-should-be-very-long-in-production"))
+{
+    Log.Warning("SECURITY WARNING: Jwt:Key is missing, shorter than 32 characters, or uses a default placeholder in Production. Set a strong JWT_KEY environment variable.");
+}
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -131,7 +146,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             ValidIssuer = jwtSettings["Issuer"],
             ValidAudience = jwtSettings["Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings["Key"] ?? "super-secret-key-that-should-be-very-long-in-production"))
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey ?? "super-secret-key-that-should-be-very-long-in-production"))
         };
     });
 builder.Services.AddAuthorization();
@@ -236,35 +251,116 @@ builder.Services.AddScoped<OtpChallengeService>();
 builder.Services.AddScoped<NotificationDispatcherService>();
 builder.Services.AddScoped<NotificationDeliveryJob>();
 
+// Configure Forwarded Headers (trust loopback and RFC1918 proxy/Docker networks only)
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+});
+
+// Configure Rate Limiting
+var authenticatedPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthenticatedPermitLimit", 600);
+var anonymousPermitLimit = builder.Configuration.GetValue("RateLimiting:AnonymousPermitLimit", 120);
+var authLoginPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthLoginPermitLimit", 10);
+var publicTrackingVerifyPermitLimit = builder.Configuration.GetValue("RateLimiting:PublicTrackingVerifyPermitLimit", 5);
+
+static string GetClientIp(HttpContext httpContext) =>
+    httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
 builder.Services.AddRateLimiter(options =>
 {
-    options.RejectionStatusCode = 429;
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "global",
-            factory: _ => new FixedWindowRateLimiterOptions
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var retryAfterSeconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+            ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+            : 60;
+        context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+
+        if (!context.HttpContext.Response.HasStarted)
+        {
+            context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails
             {
-                PermitLimit = 300,
+                Status = StatusCodes.Status429TooManyRequests,
+                Title = "Too Many Requests",
+                Detail = "Rate limit exceeded. Please wait a moment and try again."
+            }, cancellationToken);
+        }
+    };
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        if (HttpMethods.IsOptions(httpContext.Request.Method)
+            || httpContext.Request.Path.StartsWithSegments("/health"))
+        {
+            return RateLimitPartition.GetNoLimiter("exempt");
+        }
+
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? httpContext.User.FindFirstValue("sub");
+            if (!string.IsNullOrWhiteSpace(userId))
+            {
+                return RateLimitPartition.GetSlidingWindowLimiter(
+                    partitionKey: $"user:{userId}",
+                    factory: _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = authenticatedPermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        SegmentsPerWindow = 6,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            }
+        }
+
+        return RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey: $"ip:{GetClientIp(httpContext)}",
+            factory: _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = anonymousPermitLimit,
                 Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                QueueLimit = 0
-            }));
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
     options.AddFixedWindowLimiter("Global", limiterOptions =>
     {
-        limiterOptions.PermitLimit = 100;
+        limiterOptions.PermitLimit = anonymousPermitLimit;
         limiterOptions.Window = TimeSpan.FromMinutes(1);
         limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
         limiterOptions.QueueLimit = 0;
     });
-    options.AddPolicy("PublicTrackingVerify", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "public-verify",
-            factory: _ => new FixedWindowRateLimiterOptions
+    options.AddPolicy("AuthLogin", httpContext =>
+        RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey: $"login:{GetClientIp(httpContext)}",
+            factory: _ => new SlidingWindowRateLimiterOptions
             {
-                PermitLimit = 5,
+                PermitLimit = authLoginPermitLimit,
                 Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                QueueLimit = 0
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("PublicTrackingVerify", httpContext =>
+        RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey: $"public-verify:{GetClientIp(httpContext)}",
+            factory: _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = publicTrackingVerifyPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
             }));
 });
 
@@ -303,6 +399,7 @@ if (hangfireEnabled)
 }
 
 app.UseExceptionHandler();
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
@@ -327,9 +424,9 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = "/uploads"
 });
 
-app.UseRateLimiter();
 app.UseSerilogRequestLogging();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 var apiVersionSet = app.NewApiVersionSet()

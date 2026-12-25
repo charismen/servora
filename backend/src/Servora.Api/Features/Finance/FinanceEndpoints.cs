@@ -7,6 +7,7 @@ using Servora.Api.Features.Blueprints;
 using Servora.Api.Features.Identity.Permissions;
 using Servora.Api.Features.Inventory;
 using Servora.Api.Features.Payroll;
+using Servora.Api.Features.ServiceTickets;
 using Servora.Api.Features.Settings;
 using Servora.Api.Features.Shops;
 using Servora.Api.Infrastructure.Activity;
@@ -151,7 +152,8 @@ public static class FinanceEndpoints
         decimal TaxRatePercent = 0m,
         string TaxCalculationMode = "Exclusive",
         decimal TaxAmount = 0m,
-        decimal NetAmount = 0m);
+        decimal NetAmount = 0m,
+        bool ServiceTicketIsDeleted = false);
 
     public sealed record TransactionDetailDto(
         int Id,
@@ -202,7 +204,8 @@ public static class FinanceEndpoints
         decimal TaxRatePercent = 0m,
         string TaxCalculationMode = "Exclusive",
         decimal TaxAmount = 0m,
-        decimal NetAmount = 0m);
+        decimal NetAmount = 0m,
+        bool ServiceTicketIsDeleted = false);
 
     public sealed record SaleReceiptItemDto(
         int Id,
@@ -250,7 +253,9 @@ public static class FinanceEndpoints
         string TaxRegistrationNumber = "",
         string CountryCode = "ID",
         bool ShowTaxBreakdown = true,
-        bool ShowTaxRegistrationNumber = true);
+        bool ShowTaxRegistrationNumber = true,
+        bool MaskPhoneCountryCode = false,
+        bool MaskWhatsAppCountryCode = false);
 
     public sealed record TransactionPrintDefaultsDto(
         string DefaultPaperFormat,
@@ -284,7 +289,8 @@ public static class FinanceEndpoints
         string? Notes,
         IReadOnlyList<SaleLineRequest> Items,
         int? TaxRateId = null,
-        string? TaxCalculationMode = null);
+        string? TaxCalculationMode = null,
+        int? ServiceTicketId = null);
 
     public sealed record CreateSaleRefundRequest(
         int PocketId,
@@ -315,7 +321,8 @@ public static class FinanceEndpoints
         string? Notes,
         IReadOnlyList<PurchaseLineRequest> Items,
         int? TaxRateId = null,
-        string? TaxCalculationMode = null);
+        string? TaxCalculationMode = null,
+        int? ServiceTicketId = null);
 
     public sealed record CreateCostRequest(
         int PocketId,
@@ -327,14 +334,16 @@ public static class FinanceEndpoints
         string? Notes,
         int? AssetId,
         int? TaxRateId = null,
-        string? TaxCalculationMode = null);
+        string? TaxCalculationMode = null,
+        int? ServiceTicketId = null);
 
     public sealed record UpdateCostMetadataRequest(
         int CostCategoryId,
         string? CounterpartyName,
         string? ReferenceNumber,
         string? Notes,
-        int? AssetId);
+        int? AssetId,
+        int? ServiceTicketId = null);
 
     public sealed record CreateTransferRequest(
         int FromPocketId,
@@ -353,7 +362,7 @@ public static class FinanceEndpoints
         bool OverdraftWarning,
         decimal ResultingFromPocketBalance);
 
-    public sealed record VoidTransactionRequest(string Reason);
+    public sealed record VoidTransactionRequest(string Reason, bool ConfirmTicketSync = false);
     public sealed record CloseMonthRequest(string? Notes);
     public sealed record ReopenMonthRequest(string Reason);
 
@@ -1122,6 +1131,8 @@ public static class FinanceEndpoints
         string? sortOrder,
         int? page,
         int? pageSize,
+        int? serviceTicketId,
+        bool? unlinkedOnly,
         AppDbContext context,
         IShopContext shopContext,
         CancellationToken cancellationToken)
@@ -1172,6 +1183,16 @@ public static class FinanceEndpoints
             query = query.Where(t => t.IsReconciled == reconciled.Value);
         }
 
+        if (serviceTicketId.HasValue)
+        {
+            query = query.Where(t => t.ServiceTicketId == serviceTicketId.Value);
+        }
+
+        if (unlinkedOnly == true)
+        {
+            query = query.Where(t => t.ServiceTicketId == null && t.PaymentRecordId == null);
+        }
+
         DateTimeOffset? fromOffset = null;
         if (!string.IsNullOrWhiteSpace(from) && DateOnly.TryParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fromDate))
         {
@@ -1193,6 +1214,8 @@ public static class FinanceEndpoints
                 (t.ReferenceNumber != null && t.ReferenceNumber.Contains(term)) ||
                 (t.ExternalReference != null && t.ExternalReference.Contains(term)) ||
                 (t.CounterpartyName != null && t.CounterpartyName.Contains(term)) ||
+                (t.Customer != null && t.Customer.FullName.Contains(term)) ||
+                (t.ServiceTicket != null && t.ServiceTicket.TicketNumber.Contains(term)) ||
                 (t.Notes != null && t.Notes.Contains(term)));
         }
 
@@ -1274,7 +1297,8 @@ public static class FinanceEndpoints
                 t.TaxRatePercent,
                 t.TaxCalculationMode.ToString(),
                 t.TaxAmount,
-                t.NetAmount == 0m && t.TaxAmount == 0m ? t.Amount : t.NetAmount))
+                t.NetAmount == 0m && t.TaxAmount == 0m ? t.Amount : t.NetAmount,
+                t.ServiceTicket != null && t.ServiceTicket.DeletedAt != null))
             .ToListAsync(cancellationToken);
 
         var runningBalanceAvailable = pocketId.HasValue
@@ -1460,7 +1484,9 @@ public static class FinanceEndpoints
             shopSettings.TaxRegistrationNumber,
             shopSettings.CountryCode,
             printSettings.ShowTaxBreakdown,
-            printSettings.ShowTaxRegistrationNumber);
+            printSettings.ShowTaxRegistrationNumber,
+            shopSettings.MaskPhoneCountryCode,
+            shopSettings.MaskWhatsAppCountryCode);
 
         return Results.Ok(dto);
     }
@@ -1534,6 +1560,14 @@ public static class FinanceEndpoints
             counterparty ??= customer.FullName;
         }
 
+        if (request.ServiceTicketId.HasValue)
+        {
+            var ticketExists = await context.ServiceTickets
+                .AsNoTracking()
+                .AnyAsync(t => t.Id == request.ServiceTicketId.Value && t.ShopId == shopId && t.DeletedAt == null, cancellationToken);
+            if (!ticketExists) return Validation(("serviceTicketId", "Selected service ticket was not found."));
+        }
+
         var actorUserId = GetUserId(principal);
         await using var dbTx = await context.Database.BeginTransactionAsync(cancellationToken);
 
@@ -1546,6 +1580,7 @@ public static class FinanceEndpoints
             Direction = FinancialDirection.In,
             PocketId = pocket.Id,
             CustomerId = request.CustomerId,
+            ServiceTicketId = request.ServiceTicketId,
             CounterpartyName = counterparty ?? "Walk-in Customer",
             ReferenceNumber = TrimOrNull(request.ReferenceNumber),
             Notes = TrimOrNull(request.Notes),
@@ -1846,6 +1881,14 @@ public static class FinanceEndpoints
             ? TaxCalculationMode.Inclusive
             : TaxCalculationMode.Exclusive;
 
+        if (request.ServiceTicketId.HasValue)
+        {
+            var ticketExists = await context.ServiceTickets
+                .AsNoTracking()
+                .AnyAsync(t => t.Id == request.ServiceTicketId.Value && t.ShopId == shopId && t.DeletedAt == null, cancellationToken);
+            if (!ticketExists) return Validation(("serviceTicketId", "Selected service ticket was not found."));
+        }
+
         var actorUserId = GetUserId(principal);
         await using var dbTx = await context.Database.BeginTransactionAsync(cancellationToken);
 
@@ -1860,6 +1903,7 @@ public static class FinanceEndpoints
             Type = FinancialTransactionType.Purchase,
             Direction = FinancialDirection.Out,
             PocketId = pocket.Id,
+            ServiceTicketId = request.ServiceTicketId,
             CounterpartyName = supplier,
             ReferenceNumber = invoice,
             Notes = TrimOrNull(request.Notes),
@@ -2017,6 +2061,14 @@ public static class FinanceEndpoints
             if (!assetExists) return Validation(("assetId", "Selected asset was not found."));
         }
 
+        if (request.ServiceTicketId.HasValue)
+        {
+            var ticketExists = await context.ServiceTickets
+                .AsNoTracking()
+                .AnyAsync(t => t.Id == request.ServiceTicketId.Value && t.ShopId == shopId && t.DeletedAt == null, cancellationToken);
+            if (!ticketExists) return Validation(("serviceTicketId", "Selected service ticket was not found."));
+        }
+
         TaxRate? taxRate = null;
         if (request.TaxRateId is > 0)
         {
@@ -2047,6 +2099,7 @@ public static class FinanceEndpoints
             PocketId = pocket.Id,
             CostCategoryId = category.Id,
             AssetId = request.AssetId,
+            ServiceTicketId = request.ServiceTicketId,
             SubtotalAmount = taxResult.SubtotalAmount,
             DiscountAmount = 0m,
             ShippingAmount = 0m,
@@ -2114,11 +2167,20 @@ public static class FinanceEndpoints
             if (!assetExists) return Validation(("assetId", "Selected asset was not found."));
         }
 
+        if (request.ServiceTicketId.HasValue)
+        {
+            var ticketExists = await context.ServiceTickets
+                .AsNoTracking()
+                .AnyAsync(t => t.Id == request.ServiceTicketId.Value && t.ShopId == shopId && t.DeletedAt == null, cancellationToken);
+            if (!ticketExists) return Validation(("serviceTicketId", "Selected service ticket was not found."));
+        }
+
         tx.CostCategoryId = category.Id;
         tx.CounterpartyName = TrimOrNull(request.CounterpartyName);
         tx.ReferenceNumber = TrimOrNull(request.ReferenceNumber);
         tx.Notes = TrimOrNull(request.Notes);
         tx.AssetId = request.AssetId;
+        tx.ServiceTicketId = request.ServiceTicketId;
 
         await context.SaveChangesAsync(cancellationToken);
 
@@ -2525,9 +2587,10 @@ public static class FinanceEndpoints
         if (tx is null) return Results.NotFound();
         if (tx.IsVoided) return Results.BadRequest("Transaction has already been voided.");
 
-        if (tx.Type is FinancialTransactionType.TicketSale or FinancialTransactionType.TicketRefund && tx.PaymentRecordId.HasValue)
+        var isTicketPayment = tx.Type is FinancialTransactionType.TicketSale or FinancialTransactionType.TicketRefund && tx.PaymentRecordId.HasValue;
+        if (isTicketPayment && !request.ConfirmTicketSync)
         {
-            return Results.BadRequest("Ticket-linked payments must be voided from the Service Ticket's Payment Ledger to keep ticket billing in sync.");
+            return Results.BadRequest("Ticket-linked payments require confirmation to void because voiding also updates the linked Service Ticket's payment ledger.");
         }
 
         if (tx.DistributionRunId.HasValue)
@@ -2543,100 +2606,73 @@ public static class FinanceEndpoints
 
         await using var dbTx = await context.Database.BeginTransactionAsync(cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(tx.TransferGroupKey))
+        if (isTicketPayment)
         {
-            var groupTxs = await context.FinancialTransactions
-                .Where(t => t.ShopId == shopId && t.TransferGroupKey == tx.TransferGroupKey && !t.IsVoided)
-                .ToListAsync(cancellationToken);
-
-            foreach (var gtx in groupTxs)
+            var record = await context.PaymentRecords
+                .FirstOrDefaultAsync(r => r.Id == tx.PaymentRecordId!.Value && r.ShopId == shopId, cancellationToken);
+            if (record is not null && !record.IsVoided)
             {
-                gtx.IsVoided = true;
-                gtx.VoidedAt = now;
-                gtx.VoidedByUserId = actorUserId;
-                gtx.VoidReason = reason;
+                var ticket = await context.ServiceTickets
+                    .Include(item => item.Status)
+                    .Include(item => item.Customer)
+                    .FirstOrDefaultAsync(item => item.Id == record.ServiceTicketId && item.ShopId == shopId, cancellationToken);
+
+                if (ticket is not null && ticket.DeletedAt == null)
+                {
+                    var before = await TicketBillingService.GetBillingSnapshotAsync(context, shopId, ticket, cancellationToken);
+                    var deltaOnVoid = record.EntryType == PaymentEntryType.Payment ? -record.TransactionAmount : record.TransactionAmount;
+                    if (TicketBillingCalculator.RoundMoney(before.AmountPaid + deltaOnVoid) < 0m)
+                    {
+                        return Results.BadRequest("Cannot void this payment because subsequent refunds depend on its balance.");
+                    }
+                }
+
+                record.IsVoided = true;
+                record.VoidedAt = now;
+                record.VoidedByUserId = actorUserId;
+                record.VoidReason = reason;
+
+                tx.IsVoided = true;
+                tx.VoidedAt = now;
+                tx.VoidedByUserId = actorUserId;
+                tx.VoidReason = reason;
+                await context.SaveChangesAsync(cancellationToken);
+
+                if (ticket is not null)
+                {
+                    var after = await TicketBillingService.RecalculateTicketBillingAsync(
+                        context,
+                        shopId,
+                        ticket,
+                        actorUserId,
+                        forceFormulaWhenZero: false,
+                        logStatusTransitionHistory: false,
+                        cancellationToken: cancellationToken);
+                    context.ServiceTicketHistories.Add(new ServiceTicketHistory
+                    {
+                        ShopId = shopId,
+                        ServiceTicketId = ticket.Id,
+                        EventType = TicketHistoryEventType.PaymentUpdated,
+                        ActorUserId = actorUserId,
+                        Reason = reason,
+                        Note = $"Voided {record.EntryType} ({tx.TransactionNumber}) of {record.TransactionAmount.ToString("0.##", CultureInfo.InvariantCulture)} from Finance Ledger: status {after.PaymentStatus}, paid {after.AmountPaid.ToString("0.##", CultureInfo.InvariantCulture)}",
+                        IsPublicVisible = false
+                    });
+                }
+            }
+            else
+            {
+                tx.IsVoided = true;
+                tx.VoidedAt = now;
+                tx.VoidedByUserId = actorUserId;
+                tx.VoidReason = reason;
             }
         }
         else
         {
-            if (tx.Type == FinancialTransactionType.StandaloneSale && tx.Items.Any(i => i.InventoryItemId.HasValue))
-            {
-                var itemIds = tx.Items.Where(i => i.InventoryItemId.HasValue).Select(i => i.InventoryItemId!.Value).Distinct().ToList();
-                var invMap = await context.InventoryItems
-                    .Where(i => i.ShopId == shopId && itemIds.Contains(i.Id))
-                    .ToDictionaryAsync(i => i.Id, cancellationToken);
-
-                foreach (var line in tx.Items.Where(i => i.InventoryItemId.HasValue))
-                {
-                    if (invMap.TryGetValue(line.InventoryItemId!.Value, out var invItem))
-                    {
-                        invItem.OnHandQuantity += line.Quantity;
-                        invItem.StockVersion++;
-                        context.InventoryMovements.Add(new InventoryMovement
-                        {
-                            ShopId = shopId,
-                            InventoryItemId = invItem.Id,
-                            Type = InventoryMovementType.DirectSaleReturn,
-                            Quantity = line.Quantity,
-                            UnitCost = line.CostPriceSnapshot ?? invItem.CostPrice,
-                            Reason = $"Voided Standalone Sale {tx.TransactionNumber}: {reason}",
-                            FinancialTransactionId = tx.Id,
-                            CreatedAt = now
-                        });
-                    }
-                }
-            }
-            else if (tx.Type == FinancialTransactionType.Purchase && tx.Items.Any(i => i.InventoryItemId.HasValue))
-            {
-                var itemIds = tx.Items.Where(i => i.InventoryItemId.HasValue).Select(i => i.InventoryItemId!.Value).Distinct().ToList();
-                var invMap = await context.InventoryItems
-                    .Where(i => i.ShopId == shopId && itemIds.Contains(i.Id))
-                    .ToDictionaryAsync(i => i.Id, cancellationToken);
-
-                foreach (var line in tx.Items.Where(i => i.InventoryItemId.HasValue))
-                {
-                    if (invMap.TryGetValue(line.InventoryItemId!.Value, out var invItem))
-                    {
-                        var available = invItem.OnHandQuantity - invItem.ReservedQuantity;
-                        if (available < line.Quantity)
-                        {
-                            return Results.BadRequest(
-                                $"Cannot void purchase {tx.TransactionNumber}: stock for '{invItem.Name}' has already been consumed or reserved (available: {available:0.##}, required to reverse: {line.Quantity:0.##}).");
-                        }
-
-                        invItem.OnHandQuantity -= line.Quantity;
-                        invItem.StockVersion++;
-                        context.InventoryMovements.Add(new InventoryMovement
-                        {
-                            ShopId = shopId,
-                            InventoryItemId = invItem.Id,
-                            Type = InventoryMovementType.PurchaseVoidOut,
-                            Quantity = line.Quantity,
-                            UnitCost = line.UnitPrice,
-                            Reason = $"Voided Purchase {tx.TransactionNumber}: {reason}",
-                            FinancialTransactionId = tx.Id,
-                            CreatedAt = now
-                        });
-                    }
-                }
-            }
-            else if (tx.Type == FinancialTransactionType.Payroll && tx.PayrollPayoutId.HasValue)
-            {
-                var payout = await context.PayrollPayouts
-                    .FirstOrDefaultAsync(p => p.Id == tx.PayrollPayoutId.Value && p.ShopId == shopId && !p.IsVoided, cancellationToken);
-                if (payout is not null)
-                {
-                    payout.IsVoided = true;
-                    payout.VoidedAt = now;
-                    payout.VoidedByUserId = actorUserId;
-                    payout.VoidReason = reason;
-                }
-            }
-
-            tx.IsVoided = true;
-            tx.VoidedAt = now;
-            tx.VoidedByUserId = actorUserId;
-            tx.VoidReason = reason;
+            var voidError = await TransactionLedgerService.VoidNonTicketPaymentTransactionCoreAsync(
+                context, shopId, tx, actorUserId, reason, now, cancellationToken);
+            if (voidError is not null) return Results.BadRequest(voidError);
         }
 
         await context.SaveChangesAsync(cancellationToken);
@@ -3122,7 +3158,8 @@ public static class FinanceEndpoints
             TaxRatePercent: tx.TaxRatePercent,
             TaxCalculationMode: tx.TaxCalculationMode.ToString(),
             TaxAmount: tx.TaxAmount,
-            NetAmount: tx.NetAmount == 0m && tx.TaxAmount == 0m ? tx.Amount : tx.NetAmount);
+            NetAmount: tx.NetAmount == 0m && tx.TaxAmount == 0m ? tx.Amount : tx.NetAmount,
+            ServiceTicketIsDeleted: tx.ServiceTicket != null && tx.ServiceTicket.DeletedAt != null);
     }
 
     private static int GetUserId(ClaimsPrincipal principal)

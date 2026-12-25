@@ -520,9 +520,9 @@
 							{attentionTickets.length} {t('dashboard.liveTickets')}
 						</span>
 					</div>
-					<a class="text-body-sm font-semibold text-action-blue hover:underline flex items-center gap-1" href="/app/tickets">
-						<span>{t('dashboard.viewAll')}</span>
-						<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+					<a class="group/link text-body-sm font-semibold text-action-blue inline-flex items-center gap-1" href="/app/tickets">
+						<span class="group-hover/link:underline underline-offset-2">{t('dashboard.viewAll')}</span>
+						<span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
 					</a>
 				</div>
 				<div class="overflow-x-auto">
@@ -645,9 +645,9 @@
 						<span class="material-symbols-outlined text-secondary text-[20px]">view_column</span>
 						<h3 class="m-0 font-subheading text-body font-semibold text-primary leading-tight">{t('dashboard.statusDistribution')}</h3>
 					</div>
-					<a class="text-body-sm font-semibold text-action-blue hover:underline flex items-center gap-1" href="/app/kanban">
-						<span>{t('nav.kanban')}</span>
-						<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+					<a class="group/link text-body-sm font-semibold text-action-blue inline-flex items-center gap-1" href="/app/kanban">
+						<span class="group-hover/link:underline underline-offset-2">{t('nav.kanban')}</span>
+						<span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
 					</a>
 				</div>
 				<div class="space-y-3.5 flex-1 justify-center flex flex-col">

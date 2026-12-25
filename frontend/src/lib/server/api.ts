@@ -16,7 +16,31 @@ type RequestOptions = Omit<RequestInit, 'body'> & {
 	body?: unknown;
 	token?: string;
 	workspaceId?: number | string;
+	clientIp?: string;
 };
+
+export function resolveClientIp(event: {
+	request?: Request;
+	getClientAddress?: () => string;
+}): string | undefined {
+	if (event.getClientAddress) {
+		try {
+			const addr = event.getClientAddress();
+			if (addr) return addr;
+		} catch {
+			// adapter-node throws if ADDRESS_HEADER is configured but absent
+		}
+	}
+
+	const forwardedFor = event.request?.headers.get('x-forwarded-for');
+	if (forwardedFor) {
+		const first = forwardedFor.split(',')[0]?.trim();
+		if (first) return first;
+	}
+
+	const realIp = event.request?.headers.get('x-real-ip')?.trim();
+	return realIp || undefined;
+}
 
 export async function serverApiRequest<TResponse>(
 	fetcher: typeof fetch,
@@ -24,36 +48,41 @@ export async function serverApiRequest<TResponse>(
 	options: RequestOptions = {}
 ): Promise<TResponse> {
 	const apiBaseUrl =
-		privateEnv.INTERNAL_API_BASE_URL ??
-		publicEnv.PUBLIC_API_BASE_URL ??
+		privateEnv.INTERNAL_API_BASE_URL ||
+		publicEnv.PUBLIC_API_BASE_URL ||
 		'http://localhost:5051/api/v1';
-	const headers = new Headers(options.headers);
+	const { body, token, workspaceId, clientIp, ...fetchOptions } = options;
+	const headers = new Headers(fetchOptions.headers);
 	headers.set('Accept', 'application/json');
-	const isFormData = options.body instanceof FormData;
+	const isFormData = body instanceof FormData;
 
-	if (options.body !== undefined && !isFormData) {
+	if (body !== undefined && !isFormData) {
 		headers.set('Content-Type', 'application/json');
 	}
 
-	if (options.token) {
-		headers.set('Authorization', `Bearer ${options.token}`);
+	if (token) {
+		headers.set('Authorization', `Bearer ${token}`);
 	}
 
-	if (options.workspaceId !== undefined && options.workspaceId !== '') {
-		headers.set('X-Workspace-Id', String(options.workspaceId));
+	if (workspaceId !== undefined && workspaceId !== '') {
+		headers.set('X-Workspace-Id', String(workspaceId));
+	}
+
+	if (clientIp && !headers.has('X-Forwarded-For')) {
+		headers.set('X-Forwarded-For', clientIp);
 	}
 
 	const requestBody: BodyInit | undefined =
-		options.body === undefined
+		body === undefined
 			? undefined
 			: isFormData
-				? (options.body as FormData)
-				: JSON.stringify(options.body);
+				? (body as FormData)
+				: JSON.stringify(body);
 
 	let response: Response;
 	try {
 		response = await fetcher(`${apiBaseUrl.replace(/\/+$/, '')}${path}`, {
-			...options,
+			...fetchOptions,
 			headers,
 			body: requestBody
 		});

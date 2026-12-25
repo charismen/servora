@@ -26,6 +26,14 @@ public static class GetShopProfileSettings
         CancellationToken cancellationToken)
     {
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+        return await ReadSettingsByShopIdAsync(context, shopId, cancellationToken);
+    }
+
+    public static async Task<ShopProfileSettings> ReadSettingsByShopIdAsync(
+        AppDbContext context,
+        int shopId,
+        CancellationToken cancellationToken)
+    {
         var shopInfo = await context.Shops
             .AsNoTracking()
             .Where(shop => shop.Id == shopId)
@@ -113,6 +121,8 @@ public static class GetShopProfileSettings
             Value(ShopProfileSettingKeys.TaxRegistrationNumber),
             normalizedCalcMode,
             NullableIntValue(ShopProfileSettingKeys.DefaultSalesTaxRateId),
-            NullableIntValue(ShopProfileSettingKeys.DefaultPurchaseTaxRateId));
+            NullableIntValue(ShopProfileSettingKeys.DefaultPurchaseTaxRateId),
+            BoolValue(ShopProfileSettingKeys.MaskPhoneCountryCode),
+            BoolValue(ShopProfileSettingKeys.MaskWhatsAppCountryCode));
     }
 }

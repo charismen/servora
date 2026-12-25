@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { serverApiRequest, ServerApiError } from '$lib/server/api';
+import { resolveClientIp, serverApiRequest, ServerApiError } from '$lib/server/api';
 import type { TerminologyConfig } from '$lib/types/auth';
 import type { FieldValueDto } from '$lib/types/blueprints';
 import type { PublicOtpChannelOption, PublicQuoteApprovalsPayload } from '$lib/types/notifications';
@@ -17,6 +17,12 @@ export type PublicTrackingAttachment = {
 type PublicTracking = {
 	shopName: string;
 	shopLogoUrl?: string | null;
+	shopPhoneNumber?: string | null;
+	shopWhatsAppNumber?: string | null;
+	showPhoneNumber?: boolean;
+	maskPhoneCountryCode?: boolean;
+	maskWhatsAppCountryCode?: boolean;
+	countryCode?: string | null;
 	operatingMode?: string;
 	terminology?: TerminologyConfig | null;
 	ticketNumber: string;
@@ -55,10 +61,12 @@ type PublicTracking = {
 	quoteApprovalOtpChannels?: PublicOtpChannelOption[];
 };
 
-export const load: PageServerLoad = async ({ fetch, params, url }) => {
+export const load: PageServerLoad = async ({ fetch, params, url, request, getClientAddress }) => {
 	const paymentReturn = url.searchParams.get('payment');
 	try {
-		const tracking = await serverApiRequest<PublicTracking>(fetch, `/track/${params.token}`);
+		const tracking = await serverApiRequest<PublicTracking>(fetch, `/track/${params.token}`, {
+			clientIp: resolveClientIp({ request, getClientAddress })
+		});
 		return { tracking, notFound: false, paymentReturn };
 	} catch (error) {
 		if (error instanceof ServerApiError && error.status === 404) {
@@ -69,7 +77,8 @@ export const load: PageServerLoad = async ({ fetch, params, url }) => {
 };
 
 export const actions: Actions = {
-	verifyPhotos: async ({ request, fetch, params }) => {
+	verifyPhotos: async ({ request, fetch, params, getClientAddress }) => {
+		const clientIp = resolveClientIp({ request, getClientAddress });
 		const form = await request.formData();
 		const phoneLastFour = String(form.get('phoneLastFour') ?? '').replace(/\D/g, '').trim();
 		const includePayment = form.get('includePayment') === 'true';
@@ -90,7 +99,8 @@ export const actions: Actions = {
 					`/track/${params.token}/verify-photos`,
 					{
 						method: 'POST',
-						body: { phoneLastFour }
+						body: { phoneLastFour },
+						clientIp
 					}
 				);
 				attachments = response.attachments;
@@ -102,7 +112,8 @@ export const actions: Actions = {
 					`/track/${params.token}/payment-summary`,
 					{
 						method: 'POST',
-						body: { phoneLastFour }
+						body: { phoneLastFour },
+						clientIp
 					}
 				);
 			}
@@ -113,7 +124,8 @@ export const actions: Actions = {
 					`/track/${params.token}/approvals`,
 					{
 						method: 'POST',
-						body: { phoneLastFour }
+						body: { phoneLastFour },
+						clientIp
 					}
 				);
 			}
@@ -136,7 +148,8 @@ export const actions: Actions = {
 		}
 	},
 
-	sendQuoteOtp: async ({ request, fetch, params }) => {
+	sendQuoteOtp: async ({ request, fetch, params, getClientAddress }) => {
+		const clientIp = resolveClientIp({ request, getClientAddress });
 		const form = await request.formData();
 		const phoneLastFour = String(form.get('phoneLastFour') ?? '').replace(/\D/g, '').trim();
 		const channel = String(form.get('channel') ?? 'WhatsApp');
@@ -149,12 +162,13 @@ export const actions: Actions = {
 				expiresAt: string;
 			}>(fetch, `/track/${params.token}/approvals/send-otp`, {
 				method: 'POST',
-				body: { phoneLastFour, channel }
+				body: { phoneLastFour, channel },
+				clientIp
 			});
 			const approvalsPayload = await serverApiRequest<PublicQuoteApprovalsPayload>(
 				fetch,
 				`/track/${params.token}/approvals`,
-				{ method: 'POST', body: { phoneLastFour } }
+				{ method: 'POST', body: { phoneLastFour }, clientIp }
 			);
 			return {
 				verified: true,
@@ -175,7 +189,8 @@ export const actions: Actions = {
 		}
 	},
 
-	respondApproval: async ({ request, fetch, params }) => {
+	respondApproval: async ({ request, fetch, params, getClientAddress }) => {
+		const clientIp = resolveClientIp({ request, getClientAddress });
 		const form = await request.formData();
 		const phoneLastFour = String(form.get('phoneLastFour') ?? '').replace(/\D/g, '').trim();
 		const approvalId = Number(form.get('approvalId'));
@@ -187,12 +202,13 @@ export const actions: Actions = {
 		try {
 			await serverApiRequest(fetch, `/track/${params.token}/approvals/${approvalId}/respond`, {
 				method: 'POST',
-				body: { phoneLastFour, challengeToken, otpCode, decision, note }
+				body: { phoneLastFour, challengeToken, otpCode, decision, note },
+				clientIp
 			});
 			const approvalsPayload = await serverApiRequest<PublicQuoteApprovalsPayload>(
 				fetch,
 				`/track/${params.token}/approvals`,
-				{ method: 'POST', body: { phoneLastFour } }
+				{ method: 'POST', body: { phoneLastFour }, clientIp }
 			);
 			return {
 				verified: true,
@@ -212,7 +228,8 @@ export const actions: Actions = {
 		}
 	},
 
-	startCheckout: async ({ request, fetch, params }) => {
+	startCheckout: async ({ request, fetch, params, getClientAddress }) => {
+		const clientIp = resolveClientIp({ request, getClientAddress });
 		const form = await request.formData();
 		const phoneLastFour = String(form.get('phoneLastFour') ?? '').replace(/\D/g, '').trim() || null;
 
@@ -224,7 +241,8 @@ export const actions: Actions = {
 				currencyCode: string;
 			}>(fetch, `/track/${params.token}/checkout`, {
 				method: 'POST',
-				body: { phoneLastFour }
+				body: { phoneLastFour },
+				clientIp
 			});
 			return { checkoutUrl: response.paymentUrl };
 		} catch (error) {

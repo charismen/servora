@@ -351,9 +351,12 @@ export interface TicketReceipt {
 	taxAmount?: number;
 	netAmount?: number;
 	taxRegistrationNumber?: string;
+	countryCode?: string;
 	defaultPaperFormat?: string;
 	showTaxBreakdown?: boolean;
 	showTaxRegistrationNumber?: boolean;
+	maskPhoneCountryCode?: boolean;
+	maskWhatsAppCountryCode?: boolean;
 	workItems: ReceiptWorkItem[];
 	consumedParts: ReceiptPart[];
 	serviceLocationType?: ServiceLocationType | string;
@@ -366,4 +369,50 @@ export interface TicketReceipt {
 	printInspections?: TicketInspectionDto[];
 	showPaymentQrCode?: boolean;
 	activePaymentUrl?: string | null;
+}
+
+export interface TicketLinkedTransaction {
+	id: number;
+	transactionNumber: string;
+	type: string;
+	direction: 'In' | 'Out' | string;
+	pocketId: number;
+	pocketName: string;
+	amount: number;
+	transactionDate: string;
+	counterpartyName?: string | null;
+	referenceNumber?: string | null;
+	notes?: string | null;
+	paymentRecordId?: number | null;
+	isTicketPayment: boolean;
+	isVoided: boolean;
+	voidReason?: string | null;
+	createdAt: string;
+}
+
+export interface TicketDeletionLinkedTransaction {
+	id: number;
+	transactionNumber: string;
+	type: string;
+	direction: 'In' | 'Out' | string;
+	amount: number;
+	transactionDate: string;
+	pocketName: string;
+	isTicketPayment: boolean;
+	isInClosedMonth: boolean;
+	canVoid: boolean;
+	blockingReason?: string | null;
+}
+
+export interface TicketDeletionPreview {
+	ticketId: number;
+	ticketNumber: string;
+	hasActiveLinkedTransactions: boolean;
+	hasTicketPayments: boolean;
+	hasManualTransactions: boolean;
+	hasBlockingTransactions: boolean;
+	canVoidAll: boolean;
+	canUnlinkManual: boolean;
+	requiresTransactionsManageToVoidManual: boolean;
+	activeLinkedTransactions: TicketDeletionLinkedTransaction[];
 }

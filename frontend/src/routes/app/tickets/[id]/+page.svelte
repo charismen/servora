@@ -5,11 +5,15 @@
 	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
 	import Dropdown from '$lib/components/ui/dropdown/Dropdown.svelte';
 	import DeleteConfirmButton from '$lib/components/DeleteConfirmButton.svelte';
+	import TicketDeleteModal from '$lib/components/TicketDeleteModal.svelte';
+	import { can, permissions } from '$lib/auth/permissions';
 	import { toast } from '$lib/stores/toast.svelte';
 	import type { ActionData, PageData } from './$types';
-	import type { PaymentTransaction, TicketWorkItem, WorkItemType } from '$lib/types/service-tickets';
+	import type { PaymentTransaction, TicketLinkedTransaction, TicketWorkItem, WorkItemType } from '$lib/types/service-tickets';
+	import type { FinancialTransactionListItem, FinancialTransactionPage } from '$lib/types/finance';
 	import { createTranslator, formatCurrency, formatDate, resolveFeatureConfig, resolveTerminology } from '$lib/i18n';
 	import DatePicker from '$lib/components/ui/date-picker/DatePicker.svelte';
+	import DateTimePicker from '$lib/components/ui/date-picker/DateTimePicker.svelte';
 	import GlowingBadge from '$lib/components/ui/glowing-badge/GlowingBadge.svelte';
 	import PatternLock from '$lib/components/PatternLock.svelte';
 	import CurrencyInput from '$lib/components/CurrencyInput.svelte';
@@ -241,6 +245,57 @@
 	const workItems = $derived(data.workItems ?? []);
 	const paymentSummary = $derived(data.payment);
 	const paymentTransactions = $derived(data.payment.transactions ?? []);
+	const linkedTransactions = $derived((data.linkedTransactions ?? []) as TicketLinkedTransaction[]);
+	const canDeleteTicket = $derived(can(data.user.permissions, permissions.serviceTicketsDelete));
+	const canReadTransactions = $derived(can(data.user.permissions, permissions.transactionsRead));
+	const canWriteTransactions = $derived(can(data.user.permissions, permissions.transactionsWrite));
+	let showDeleteTicketModal = $state(false);
+	let showLinkTxModal = $state(false);
+	let linkTxSearch = $state('');
+	let linkTxLoading = $state(false);
+	let linkTxError = $state('');
+	let linkTxCandidates = $state<FinancialTransactionListItem[]>([]);
+	let selectedLinkTxIds = $state<number[]>([]);
+
+	async function loadLinkableTransactions(query = '') {
+		linkTxLoading = true;
+		linkTxError = '';
+		try {
+			const qs = query.trim() ? `?search=${encodeURIComponent(query.trim())}` : '';
+			const res = await fetch(`/app/tickets/${data.ticket.id}/linkable-transactions${qs}`);
+			if (!res.ok) {
+				linkTxError = t('tickets.linkedTransactions.loadFailed');
+				return;
+			}
+			const payload = (await res.json()) as FinancialTransactionPage;
+			linkTxCandidates = payload.items ?? [];
+		} catch {
+			linkTxError = t('tickets.linkedTransactions.loadFailed');
+		} finally {
+			linkTxLoading = false;
+		}
+	}
+
+	function openLinkTxModal() {
+		showLinkTxModal = true;
+		linkTxSearch = '';
+		selectedLinkTxIds = [];
+		loadLinkableTransactions('');
+	}
+
+	function toggleLinkTxSelection(txId: number) {
+		if (selectedLinkTxIds.includes(txId)) {
+			selectedLinkTxIds = selectedLinkTxIds.filter((id) => id !== txId);
+		} else {
+			selectedLinkTxIds = [...selectedLinkTxIds, txId];
+		}
+	}
+
+	function financeTypeLabel(type: string) {
+		const key = `finance.types.${type}`;
+		const translated = t(key);
+		return translated === key ? type : translated;
+	}
 	const paymentLinksData = $derived(data.paymentLinks);
 	const paymentLinksList = $derived(paymentLinksData?.links ?? []);
 	const activePendingLink = $derived(
@@ -287,13 +342,15 @@
 		referenceNumber: string;
 		notes: string;
 		pocketId: string;
+		recordedAt: string;
 	}>({
 		entryType: 'Payment',
 		amount: '',
 		method: '',
 		referenceNumber: '',
 		notes: '',
-		pocketId: ''
+		pocketId: '',
+		recordedAt: ''
 	});
 	let voidDialog: HTMLDialogElement;
 	let voidTargetTx = $state<PaymentTransaction | null>(null);
@@ -719,7 +776,11 @@
 			editingWorkItemId = null;
 		}
 		if (formAction === 'paymentTransaction' || formAction === 'paymentRefund') {
-			txDraft = { entryType: 'Payment', amount: '', method: '', referenceNumber: '', notes: '', pocketId: '' };
+			txDraft = { entryType: 'Payment', amount: '', method: '', referenceNumber: '', notes: '', pocketId: '', recordedAt: '' };
+		}
+		if (formAction === 'linkedTransactions') {
+			showLinkTxModal = false;
+			selectedLinkTxIds = [];
 		}
 		if (formAction === 'paymentVoid') {
 			closeVoidModal();
@@ -809,9 +870,19 @@
 					href={`/app/tickets/${ticket.id}/receipt`}
 					target="_blank"
 				>
-					<span class="material-symbols-outlined text-[18px] text-secondary">print</span>
+					<span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">print</span>
 					<span>{t('receipt.printTicket')}</span>
 				</a>
+				{#if canDeleteTicket}
+					<button
+						type="button"
+						onclick={() => (showDeleteTicketModal = true)}
+						class="px-button-x py-button-y rounded-button border border-error/30 bg-error/10 text-error font-medium hover:bg-error/15 active:scale-95 transition-all text-body-sm inline-flex items-center gap-1.5 cursor-pointer"
+					>
+						<span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+						<span>{t('tickets.list.delete')}</span>
+					</button>
+				{/if}
 			</div>
 		</div>
 
@@ -3072,6 +3143,22 @@
 						</div>
 					{/if}
 
+					<div class="space-y-1.5">
+						<span class="text-label-caps font-label-caps text-secondary uppercase block">{t('tickets.paymentLedger.recordedAtLabel')}</span>
+						<DateTimePicker
+							id="ticket-pay-recorded-at"
+							name="recordedAt"
+							bind:value={txDraft.recordedAt}
+							locale={data.locale}
+							size="sm"
+						/>
+						<input
+							type="hidden"
+							name="recordedAtIso"
+							value={txDraft.recordedAt ? new Date(txDraft.recordedAt).toISOString() : ''}
+						/>
+					</div>
+
 					<label class="space-y-1.5 block">
 						<span class="text-label-caps font-label-caps text-secondary uppercase block">{t('tickets.detail.paymentNotes')}</span>
 						<textarea
@@ -3283,6 +3370,82 @@
 			{:else if ticket.isInternalWorkOrder}
 				<div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 text-caption text-indigo-800">
 					{t('tickets.detail.internalBillingSkippedHint')}
+				</div>
+			{/if}
+
+			{#if features.enableFinance && canReadTransactions && !ticket.isInternalWorkOrder}
+				<div class="bg-white border border-stone rounded-xl p-5 shadow-2xs space-y-3">
+					<div class="flex items-center justify-between gap-2 border-b border-stone/70 pb-2.5">
+						<div class="flex items-center gap-2 min-w-0">
+							<span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">account_balance_wallet</span>
+							<h3 class="text-body-base font-semibold text-primary m-0 truncate">{t('tickets.linkedTransactions.title')}</h3>
+							<span class="text-[11px] font-mono font-semibold text-secondary bg-ash border border-stone px-1.5 py-0.5 rounded-full">
+								{linkedTransactions.length}
+							</span>
+						</div>
+						{#if canWriteTransactions}
+							<button
+								type="button"
+								onclick={openLinkTxModal}
+								class="inline-flex h-7 items-center gap-1 rounded-button border border-stone bg-white px-2.5 text-[11px] font-semibold text-ink hover:bg-ash transition-colors cursor-pointer shrink-0"
+							>
+								<span class="material-symbols-outlined text-[14px]" aria-hidden="true">add_link</span>
+								<span>{t('tickets.linkedTransactions.linkAction')}</span>
+							</button>
+						{/if}
+					</div>
+
+					{#if linkedTransactions.length === 0}
+						<p class="text-caption text-secondary m-0 py-2 text-center border border-dashed border-stone rounded-lg bg-ash/20">
+							{t('tickets.linkedTransactions.empty')}
+						</p>
+					{:else}
+						<div class="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+							{#each linkedTransactions as ltx (ltx.id)}
+								<div class="rounded-lg border border-stone/80 p-2.5 text-caption space-y-1 {ltx.isVoided ? 'bg-ash/50 opacity-70' : 'bg-ash/20'}">
+									<div class="flex items-center justify-between gap-2">
+										<div class="flex flex-wrap items-center gap-1.5 min-w-0">
+											<a
+												href={`/app/finance?search=${encodeURIComponent(ltx.transactionNumber)}`}
+												class="font-mono font-bold text-ink hover:text-claytile hover:underline truncate"
+											>
+												{ltx.transactionNumber}
+											</a>
+											<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase border {ltx.isTicketPayment ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-white text-secondary border-stone'}">
+												{financeTypeLabel(ltx.type)}
+											</span>
+											{#if ltx.isVoided}
+												<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-100 text-rose-800 border border-rose-200">
+													{t('tickets.paymentLedger.voidedBadge')}
+												</span>
+											{/if}
+										</div>
+										<span class="font-mono font-bold tabular-nums shrink-0 {ltx.isVoided ? 'line-through text-secondary' : ltx.direction === 'In' ? 'text-emerald-700' : 'text-rose-700'}">
+											{ltx.direction === 'In' ? '+' : '-'}{formatCurrency(ltx.amount, data.locale, currencyCode)}
+										</span>
+									</div>
+									<div class="flex items-center justify-between gap-2 text-[11px] text-secondary">
+										<span class="truncate">{ltx.pocketName}</span>
+										<span class="tabular-nums shrink-0">{formatDate(ltx.transactionDate, data.locale, { dateStyle: 'medium' })}</span>
+									</div>
+									{#if canWriteTransactions && !ltx.isTicketPayment && !ltx.isVoided}
+										<div class="flex justify-end pt-1 border-t border-stone/50">
+											<form method="POST" action="?/unlinkTransaction" use:enhance={enhanceAction('unlinkTransaction')}>
+												<input type="hidden" name="transactionId" value={ltx.id} />
+												<button
+													type="submit"
+													class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer"
+												>
+													<span class="material-symbols-outlined text-[13px]" aria-hidden="true">link_off</span>
+													<span>{t('tickets.linkedTransactions.unlinkAction')}</span>
+												</button>
+											</form>
+										</div>
+									{/if}
+								</div>
+							{/each}
+						</div>
+					{/if}
 				</div>
 			{/if}
 
@@ -3517,6 +3680,132 @@
 					<span>{t('tickets.paymentLinks.openLink')}</span>
 				</a>
 			</div>
+		</div>
+	</div>
+{/if}
+
+<TicketDeleteModal
+	open={showDeleteTicketModal}
+	ticket={{ id: ticket.id, ticketNumber: ticket.ticketNumber }}
+	locale={data.locale}
+	currencyCode={currencyCode}
+	formAction="?/deleteTicket"
+	onclose={() => (showDeleteTicketModal = false)}
+	onsuccess={() => goto('/app/tickets')}
+/>
+
+{#if showLinkTxModal}
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 backdrop-blur-[2px] p-4"
+		onclick={(e) => { if (e.target === e.currentTarget) showLinkTxModal = false; }}
+	>
+		<div
+			class="w-full max-w-xl rounded-2xl border border-stone bg-white shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="link-tx-modal-title"
+		>
+			<div class="flex items-center justify-between gap-3 px-6 py-4 border-b border-stone">
+				<div>
+					<h3 id="link-tx-modal-title" class="text-base font-bold text-ink m-0">{t('tickets.linkedTransactions.modalTitle')}</h3>
+					<p class="text-xs text-secondary m-0 mt-0.5">{t('tickets.linkedTransactions.modalSubtitle')}</p>
+				</div>
+				<button
+					type="button"
+					onclick={() => (showLinkTxModal = false)}
+					aria-label={t('common.close')}
+					class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-secondary hover:text-ink hover:bg-ash cursor-pointer"
+				>
+					<span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+				</button>
+			</div>
+
+			<div class="px-6 py-3 border-b border-stone/70 bg-ash/20 flex items-center gap-2">
+				<input
+					type="text"
+					bind:value={linkTxSearch}
+					placeholder={t('tickets.linkedTransactions.searchPlaceholder')}
+					class="ticket-input h-9 flex-1 px-3 text-body-sm"
+					onkeydown={(e) => {
+						if (e.key === 'Enter') {
+							e.preventDefault();
+							loadLinkableTransactions(linkTxSearch);
+						}
+					}}
+				/>
+				<button
+					type="button"
+					onclick={() => loadLinkableTransactions(linkTxSearch)}
+					class="h-9 px-3 rounded-button border border-stone bg-white text-xs font-semibold text-ink hover:bg-ash cursor-pointer"
+				>
+					{t('common.search')}
+				</button>
+			</div>
+
+			<form method="POST" action="?/linkTransactions" class="flex flex-col flex-1 min-h-0" use:enhance={enhanceAction('linkTransactions')}>
+				{#each selectedLinkTxIds as txId (txId)}
+					<input type="hidden" name="transactionIds" value={txId} />
+				{/each}
+				<div class="p-4 overflow-y-auto flex-1 min-h-0 space-y-2">
+					{#if linkTxLoading}
+						<div class="py-8 text-center text-sm text-secondary">{t('tickets.linkedTransactions.loading')}</div>
+					{:else if linkTxError}
+						<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{linkTxError}</div>
+					{:else if linkTxCandidates.length === 0}
+						<div class="py-8 text-center text-xs text-secondary">{t('tickets.linkedTransactions.noCandidates')}</div>
+					{:else}
+						{#each linkTxCandidates as candidate (candidate.id)}
+							{@const checked = selectedLinkTxIds.includes(candidate.id)}
+							<label class="flex items-start gap-3 rounded-xl border p-3 text-xs cursor-pointer transition-colors {checked ? 'border-claytile bg-tertiary-container/30' : 'border-stone bg-white hover:bg-ash/30'}">
+								<input
+									type="checkbox"
+									{checked}
+									onchange={() => toggleLinkTxSelection(candidate.id)}
+									class="mt-0.5 accent-claytile"
+								/>
+								<div class="flex-1 min-w-0 space-y-0.5">
+									<div class="flex items-center justify-between gap-2">
+										<div class="flex flex-wrap items-center gap-1.5 min-w-0">
+											<span class="font-mono font-bold text-ink">{candidate.transactionNumber}</span>
+											<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase border border-stone bg-ash text-secondary">
+												{financeTypeLabel(candidate.type)}
+											</span>
+										</div>
+										<span class="font-mono font-bold tabular-nums shrink-0 {candidate.direction === 'In' ? 'text-emerald-700' : 'text-rose-700'}">
+											{candidate.direction === 'In' ? '+' : '-'}{formatCurrency(candidate.amount, data.locale, currencyCode)}
+										</span>
+									</div>
+									<div class="flex items-center justify-between gap-2 text-[11px] text-secondary">
+										<span class="truncate">{candidate.counterpartyName || candidate.notes || candidate.pocketName}</span>
+										<span class="tabular-nums shrink-0">{formatDate(candidate.transactionDate, data.locale, { dateStyle: 'medium' })}</span>
+									</div>
+								</div>
+							</label>
+						{/each}
+					{/if}
+				</div>
+				<div class="flex items-center justify-between gap-2 px-6 py-3.5 border-t border-stone bg-surface-container-low/50">
+					<span class="text-xs text-secondary">{selectedLinkTxIds.length} {t('tickets.linkedTransactions.selectedCount')}</span>
+					<div class="flex items-center gap-2">
+						<button
+							type="button"
+							onclick={() => (showLinkTxModal = false)}
+							class="h-9 px-4 rounded-button border border-stone bg-white text-xs font-semibold text-secondary hover:text-ink hover:bg-ash cursor-pointer"
+						>
+							{t('common.cancel')}
+						</button>
+						<button
+							type="submit"
+							disabled={selectedLinkTxIds.length === 0}
+							class="h-9 px-4 rounded-button bg-ink text-white text-xs font-semibold hover:bg-ink/90 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+						>
+							{t('tickets.linkedTransactions.confirmLink')}
+						</button>
+					</div>
+				</div>
+			</form>
 		</div>
 	</div>
 {/if}

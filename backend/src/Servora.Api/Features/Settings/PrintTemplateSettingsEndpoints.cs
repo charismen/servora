@@ -30,9 +30,8 @@ public static class PrintTemplateSettingsEndpoints
         {
             RuleFor(request => request.TermsAndConditions).MaximumLength(1000);
             RuleFor(request => request.DefaultPaperFormat)
-                .Must(format => string.IsNullOrWhiteSpace(format)
-                    || format is "Thermal58mm" or "Thermal80mm" or "A5" or "A4")
-                .WithMessage("Paper format must be Thermal58mm, Thermal80mm, A5, or A4.");
+                .Must(PrintTemplatePaperFormats.IsValidInput)
+                .WithMessage("Paper format must be a4_half, dotmatrix_full, dotmatrix_prs, thermal, or thermal_58.");
         }
     }
 
@@ -58,9 +57,7 @@ public static class PrintTemplateSettingsEndpoints
             if (!validationResult.IsValid) return Results.ValidationProblem(validationResult.ToDictionary());
 
             var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
-            var paperFormat = string.IsNullOrWhiteSpace(request.DefaultPaperFormat)
-                ? PrintTemplateSettingKeys.Defaults[PrintTemplateSettingKeys.DefaultPaperFormat]
-                : request.DefaultPaperFormat.Trim();
+            var paperFormat = PrintTemplatePaperFormats.Normalize(request.DefaultPaperFormat);
 
             var values = new Dictionary<string, string>
             {
@@ -133,7 +130,7 @@ public static class PrintTemplateSettingsEndpoints
             BoolValue(PrintTemplateSettingKeys.ShowPhoneNumber),
             BoolValue(PrintTemplateSettingKeys.ShowPaymentSummary),
             BoolValue(PrintTemplateSettingKeys.ShowPaymentQrCode),
-            Value(PrintTemplateSettingKeys.DefaultPaperFormat),
+            PrintTemplatePaperFormats.Normalize(Value(PrintTemplateSettingKeys.DefaultPaperFormat)),
             BoolValue(PrintTemplateSettingKeys.ShowTaxBreakdown),
             BoolValue(PrintTemplateSettingKeys.ShowTaxRegistrationNumber));
     }

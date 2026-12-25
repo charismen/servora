@@ -68,6 +68,9 @@ services:
       Cors__AllowedOrigins__3: http://127.0.0.1:5173
       Cors__AllowedOrigins__4: http://${APP_HOST:-localhost}:3000
       Cors__AllowedOrigins__5: ${PUBLIC_FRONTEND_BASE_URL:-http://localhost:3000}
+      RateLimiting__AuthenticatedPermitLimit: ${RATE_LIMIT_AUTH_PER_MIN:-600}
+      RateLimiting__AnonymousPermitLimit: ${RATE_LIMIT_ANON_PER_MIN:-120}
+      RateLimiting__AuthLoginPermitLimit: ${RATE_LIMIT_LOGIN_PER_MIN:-10}
     volumes:
       - servora_uploads_data:/app/uploads
     depends_on:
@@ -91,6 +94,10 @@ services:
       ORIGIN: ${PUBLIC_FRONTEND_BASE_URL:-http://localhost:3000}
       PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-http://localhost:5000/api/v1}
       INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://api:8080/api/v1}
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
+      ADDRESS_HEADER: x-forwarded-for
+      XFF_DEPTH: ${XFF_DEPTH:-1}
       PORT: 3000
       NODE_ENV: production
       BODY_SIZE_LIMIT: 25M

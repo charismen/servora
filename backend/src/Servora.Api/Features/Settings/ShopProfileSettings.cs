@@ -36,7 +36,9 @@ public sealed record ShopProfileSettings(
     string TaxRegistrationNumber = "",
     string DefaultTaxCalculationMode = "Exclusive",
     int? DefaultSalesTaxRateId = null,
-    int? DefaultPurchaseTaxRateId = null);
+    int? DefaultPurchaseTaxRateId = null,
+    bool MaskPhoneCountryCode = false,
+    bool MaskWhatsAppCountryCode = false);
 
 public static class ShopProfileSettingKeys
 {
@@ -74,6 +76,8 @@ public static class ShopProfileSettingKeys
     public const string DefaultTaxCalculationMode = "Tax.DefaultCalculationMode";
     public const string DefaultSalesTaxRateId = "Tax.DefaultSalesRateId";
     public const string DefaultPurchaseTaxRateId = "Tax.DefaultPurchaseRateId";
+    public const string MaskPhoneCountryCode = "ShopProfile.MaskPhoneCountryCode";
+    public const string MaskWhatsAppCountryCode = "ShopProfile.MaskWhatsAppCountryCode";
 
     private static readonly Dictionary<string, string> _defaults = new()
     {
@@ -110,7 +114,9 @@ public static class ShopProfileSettingKeys
         [TaxRegistrationNumber] = "",
         [DefaultTaxCalculationMode] = "Exclusive",
         [DefaultSalesTaxRateId] = "",
-        [DefaultPurchaseTaxRateId] = ""
+        [DefaultPurchaseTaxRateId] = "",
+        [MaskPhoneCountryCode] = "false",
+        [MaskWhatsAppCountryCode] = "false"
     };
 
     public static IReadOnlyDictionary<string, string> Defaults => _defaults;

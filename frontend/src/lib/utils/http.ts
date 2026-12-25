@@ -55,6 +55,9 @@ export function resolveHttpFailure(
 	if (status === 403) {
 		return { errorKey: 'common.forbiddenAction', message: t('common.forbiddenAction') };
 	}
+	if (status === 429) {
+		return { errorKey: 'common.tooManyRequests', message: t('common.tooManyRequests') };
+	}
 	if (status === 502 || status === 503 || status === 504 || status === 524) {
 		return { errorKey: 'common.serverUnavailable', message: t('common.serverUnavailable') };
 	}

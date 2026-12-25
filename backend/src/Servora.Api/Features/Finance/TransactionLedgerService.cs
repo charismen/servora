@@ -603,6 +603,13 @@ public static class TransactionLedgerService
 
         var txNumber = await GenerateTransactionNumberAsync(context, shopId, paymentRecord.RecordedAt, cancellationToken: cancellationToken);
 
+        var customerName = ticket.Customer?.FullName
+            ?? await context.Customers.AsNoTracking()
+                .Where(c => c.Id == ticket.CustomerId && c.ShopId == shopId)
+                .Select(c => c.FullName)
+                .FirstOrDefaultAsync(cancellationToken)
+            ?? ticket.CustomerNameSnapshot;
+
         var tx = new FinancialTransaction
         {
             ShopId = shopId,
@@ -622,7 +629,7 @@ public static class TransactionLedgerService
             Amount = amount,
             TransactionDate = paymentRecord.RecordedAt,
             ReferenceNumber = paymentRecord.ReferenceNumber ?? ticket.TicketNumber,
-            CounterpartyName = ticket.CustomerNameSnapshot,
+            CounterpartyName = customerName,
             Notes = string.IsNullOrWhiteSpace(paymentRecord.Notes)
                 ? $"Ticket {ticket.TicketNumber} ({paymentRecord.EntryType})"
                 : $"{ticket.TicketNumber}: {paymentRecord.Notes}",
@@ -657,6 +664,113 @@ public static class TransactionLedgerService
         linkedTx.VoidedAt = DateTimeOffset.UtcNow;
         linkedTx.VoidedByUserId = actorUserId;
         linkedTx.VoidReason = reason;
+    }
+
+    public static async Task<string?> VoidNonTicketPaymentTransactionCoreAsync(
+        AppDbContext context,
+        int shopId,
+        FinancialTransaction tx,
+        int actorUserId,
+        string reason,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        if (!string.IsNullOrWhiteSpace(tx.TransferGroupKey))
+        {
+            var groupTxs = await context.FinancialTransactions
+                .Where(t => t.ShopId == shopId && t.TransferGroupKey == tx.TransferGroupKey && !t.IsVoided)
+                .ToListAsync(cancellationToken);
+
+            foreach (var gtx in groupTxs)
+            {
+                gtx.IsVoided = true;
+                gtx.VoidedAt = now;
+                gtx.VoidedByUserId = actorUserId;
+                gtx.VoidReason = reason;
+            }
+
+            return null;
+        }
+
+        if (tx.Type == FinancialTransactionType.StandaloneSale && tx.Items.Any(i => i.InventoryItemId.HasValue))
+        {
+            var itemIds = tx.Items.Where(i => i.InventoryItemId.HasValue).Select(i => i.InventoryItemId!.Value).Distinct().ToList();
+            var invMap = await context.InventoryItems
+                .Where(i => i.ShopId == shopId && itemIds.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+            foreach (var line in tx.Items.Where(i => i.InventoryItemId.HasValue))
+            {
+                if (invMap.TryGetValue(line.InventoryItemId!.Value, out var invItem))
+                {
+                    invItem.OnHandQuantity += line.Quantity;
+                    invItem.StockVersion++;
+                    context.InventoryMovements.Add(new InventoryMovement
+                    {
+                        ShopId = shopId,
+                        InventoryItemId = invItem.Id,
+                        Type = InventoryMovementType.DirectSaleReturn,
+                        Quantity = line.Quantity,
+                        UnitCost = line.CostPriceSnapshot ?? invItem.CostPrice,
+                        Reason = $"Voided Standalone Sale {tx.TransactionNumber}: {reason}",
+                        FinancialTransactionId = tx.Id,
+                        CreatedAt = now
+                    });
+                }
+            }
+        }
+        else if (tx.Type == FinancialTransactionType.Purchase && tx.Items.Any(i => i.InventoryItemId.HasValue))
+        {
+            var itemIds = tx.Items.Where(i => i.InventoryItemId.HasValue).Select(i => i.InventoryItemId!.Value).Distinct().ToList();
+            var invMap = await context.InventoryItems
+                .Where(i => i.ShopId == shopId && itemIds.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+            foreach (var line in tx.Items.Where(i => i.InventoryItemId.HasValue))
+            {
+                if (invMap.TryGetValue(line.InventoryItemId!.Value, out var invItem))
+                {
+                    var available = invItem.OnHandQuantity - invItem.ReservedQuantity;
+                    if (available < line.Quantity)
+                    {
+                        return $"Cannot void purchase {tx.TransactionNumber}: stock for '{invItem.Name}' has already been consumed or reserved (available: {available:0.##}, required to reverse: {line.Quantity:0.##}).";
+                    }
+
+                    invItem.OnHandQuantity -= line.Quantity;
+                    invItem.StockVersion++;
+                    context.InventoryMovements.Add(new InventoryMovement
+                    {
+                        ShopId = shopId,
+                        InventoryItemId = invItem.Id,
+                        Type = InventoryMovementType.PurchaseVoidOut,
+                        Quantity = line.Quantity,
+                        UnitCost = line.UnitPrice,
+                        Reason = $"Voided Purchase {tx.TransactionNumber}: {reason}",
+                        FinancialTransactionId = tx.Id,
+                        CreatedAt = now
+                    });
+                }
+            }
+        }
+        else if (tx.Type == FinancialTransactionType.Payroll && tx.PayrollPayoutId.HasValue)
+        {
+            var payout = await context.PayrollPayouts
+                .FirstOrDefaultAsync(p => p.Id == tx.PayrollPayoutId.Value && p.ShopId == shopId && !p.IsVoided, cancellationToken);
+            if (payout is not null)
+            {
+                payout.IsVoided = true;
+                payout.VoidedAt = now;
+                payout.VoidedByUserId = actorUserId;
+                payout.VoidReason = reason;
+            }
+        }
+
+        tx.IsVoided = true;
+        tx.VoidedAt = now;
+        tx.VoidedByUserId = actorUserId;
+        tx.VoidReason = reason;
+
+        return null;
     }
 
     public static async Task<FinancialTransaction> RecordInventoryStockInPurchaseAsync(

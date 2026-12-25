@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import DeleteConfirmButton from '$lib/components/DeleteConfirmButton.svelte';
+	import TicketDeleteModal from '$lib/components/TicketDeleteModal.svelte';
 	import GlowingBadge from '$lib/components/ui/glowing-badge/GlowingBadge.svelte';
 	import Dropdown from '$lib/components/ui/dropdown/Dropdown.svelte';
 	import { can, permissions } from '$lib/auth/permissions';
@@ -11,6 +11,7 @@
 	const t = $derived(createTranslator(data.locale));
 	const terms = $derived(resolveTerminology(data.user?.workspace?.terminology, data.locale));
 	const canDeleteTicket = $derived(can(data.user.permissions, permissions.serviceTicketsDelete));
+	let deleteTarget = $state<{ id: number; ticketNumber: string } | null>(null);
 
 	const priorities = ['Low', 'Normal', 'High', 'Urgent'];
 	const pageSizeOptions = [10, 20, 50, 100];
@@ -220,9 +221,9 @@
 						{#each data.tickets.items as ticket}
 							<tr class="group hover:bg-ash/50 transition-colors">
 								<td class="px-md py-4">
-									<a class="font-mono font-bold text-ink text-body-sm hover:underline hover:text-primary transition-colors inline-flex items-center gap-1.5" href="/app/tickets/{ticket.id}">
-										<span class="material-symbols-outlined text-[16px] text-secondary">confirmation_number</span>
-										<span>{ticket.ticketNumber}</span>
+									<a class="group/link font-mono font-bold text-ink text-body-sm hover:text-primary transition-colors inline-flex items-center gap-1.5" href="/app/tickets/{ticket.id}">
+										<span class="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">confirmation_number</span>
+										<span class="group-hover/link:underline underline-offset-2">{ticket.ticketNumber}</span>
 									</a>
 								</td>
 								<td class="px-md py-4">
@@ -257,16 +258,13 @@
 									<div class="flex items-center justify-end gap-xs">
 										<a class="inline-flex h-8 items-center rounded-button border border-stone bg-white px-3 text-body-sm font-medium text-primary hover:bg-ash transition-colors shadow-2xs" href="/app/tickets/{ticket.id}">{t('tickets.list.open')}</a>
 										{#if canDeleteTicket}
-											<form method="POST" action="?/deleteTicket">
-												<input type="hidden" name="id" value={ticket.id} />
-												<DeleteConfirmButton
-													label={t('tickets.list.delete')}
-													confirmTitle={t('common.deleteConfirmTitle')}
-													confirmMessage={t('common.deleteConfirm')}
-													cancelLabel={t('common.cancel')}
-													class="inline-flex h-8 items-center rounded-button border border-error/30 bg-error/10 px-3 text-body-sm font-medium text-error hover:bg-error/15 transition-colors"
-												/>
-											</form>
+											<button
+												type="button"
+												onclick={() => (deleteTarget = { id: ticket.id, ticketNumber: ticket.ticketNumber })}
+												class="inline-flex h-8 items-center rounded-button border border-error/30 bg-error/10 px-3 text-body-sm font-medium text-error hover:bg-error/15 transition-colors cursor-pointer"
+											>
+												{t('tickets.list.delete')}
+											</button>
 										{/if}
 									</div>
 								</td>
@@ -303,3 +301,12 @@
 		</div>
 	</div>
 </div>
+
+<TicketDeleteModal
+	open={deleteTarget !== null}
+	ticket={deleteTarget}
+	locale={data.locale}
+	currencyCode={data.shopProfile?.currencyCode ?? 'IDR'}
+	formAction="?/deleteTicket"
+	onclose={() => (deleteTarget = null)}
+/>

@@ -94,7 +94,16 @@ public static class UpdateCustomer
             customer.EmployeeId = string.IsNullOrWhiteSpace(request.EmployeeId) ? null : request.EmployeeId.Trim();
             customer.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
 
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
+            await _context.ServiceTickets
+                .Where(t => t.ShopId == shopId && t.CustomerId == customer.Id)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(t => t.CustomerNameSnapshot, customer.FullName)
+                        .SetProperty(t => t.CustomerPhoneSnapshot, customer.PhoneNumber),
+                    cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return CustomerUpdateResult.Updated;
         }
     }

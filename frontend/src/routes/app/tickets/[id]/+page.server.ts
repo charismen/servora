@@ -6,7 +6,7 @@ import type { Actions, PageServerLoad } from './$types';
 import type { InventoryItem, TicketInventoryUsage } from '$lib/types/inventory';
 import type { Device } from '$lib/types/devices';
 import type { CustomerLocation } from '$lib/types/maintenance';
-import type { GeneratedWhatsAppMessage, TicketApproval, TicketDetail, TicketHistory, TicketPayment, TicketWorkItem, WorkItemType } from '$lib/types/service-tickets';
+import type { GeneratedWhatsAppMessage, TicketApproval, TicketDetail, TicketHistory, TicketLinkedTransaction, TicketPayment, TicketWorkItem, WorkItemType } from '$lib/types/service-tickets';
 import type { TicketPaymentLinksResponse } from '$lib/types/payments';
 import type { FinancialPocketLookup, TaxRateDto } from '$lib/types/finance';
 import type { ServiceTemplate, TicketChecklistItem } from '$lib/types/service-templates';
@@ -16,7 +16,7 @@ export const load: PageServerLoad = async ({ fetch, cookies, params }) => {
 	const token = cookies.get('servora_session');
 	const id = Number(params.id);
 
-	const [ticket, history, approvals, workItems, payment, paymentLinks, inventoryItems, inventoryUsages, staff, serviceTemplates, checklistItems, locations, allAssets, bonusTasks, taxRates, pockets] = await Promise.all([
+	const [ticket, history, approvals, workItems, payment, paymentLinks, inventoryItems, inventoryUsages, staff, serviceTemplates, checklistItems, locations, allAssets, bonusTasks, taxRates, pockets, linkedTransactions] = await Promise.all([
 		serverApiRequest<TicketDetail>(fetch, `/service-tickets/${id}`, { token }),
 		serverApiRequest<TicketHistory[]>(fetch, `/service-tickets/${id}/history`, { token }),
 		serverApiRequest<TicketApproval[]>(fetch, `/service-tickets/${id}/approvals`, { token }),
@@ -43,7 +43,8 @@ export const load: PageServerLoad = async ({ fetch, cookies, params }) => {
 		serverApiRequest<Device[]>(fetch, '/service-assets', { token }).catch(() => []),
 		serverApiRequest<BonusTaskDefinition[]>(fetch, '/bonus-tasks', { token }).catch(() => []),
 		serverApiRequest<TaxRateDto[]>(fetch, '/tax-rates?activeOnly=true&scope=Sales', { token }).catch(() => [] as TaxRateDto[]),
-		serverApiRequest<FinancialPocketLookup[]>(fetch, '/finance/pockets?forSales=true', { token }).catch(() => [] as FinancialPocketLookup[])
+		serverApiRequest<FinancialPocketLookup[]>(fetch, '/finance/pockets?forSales=true', { token }).catch(() => [] as FinancialPocketLookup[]),
+		serverApiRequest<TicketLinkedTransaction[]>(fetch, `/service-tickets/${id}/transactions`, { token }).catch(() => [] as TicketLinkedTransaction[])
 	]);
 
 	return {
@@ -63,6 +64,7 @@ export const load: PageServerLoad = async ({ fetch, cookies, params }) => {
 		bonusTasks,
 		taxRates,
 		pockets,
+		linkedTransactions,
 		apiBaseUrl: env.PUBLIC_API_BASE_URL ?? 'http://localhost:5051/api/v1'
 	};
 };
@@ -447,13 +449,19 @@ export const actions: Actions = {
 		}
 		const pocketRaw = nullable(form.get('pocketId'));
 		const pocketId = pocketRaw && Number.isFinite(Number(pocketRaw)) && Number(pocketRaw) > 0 ? Number(pocketRaw) : null;
+		const recordedAtRaw = nullable(form.get('recordedAtIso')) ?? nullable(form.get('recordedAt'));
+		const parsedRecordedAt = parseOptionalDateTimeIso(recordedAtRaw);
+		if (parsedRecordedAt.invalid) {
+			return fail(400, { success: false, messageKey: 'tickets.paymentLedger.dateInvalid', action: 'paymentTransaction', variant: 'error' });
+		}
 		return submitJson(fetch, cookies.get('servora_session'), `/service-tickets/${params.id}/payment/transactions`, 'POST', {
 			entryType,
 			amount,
 			method: nullable(form.get('method')),
 			referenceNumber: nullable(form.get('referenceNumber')),
 			notes: nullable(form.get('notes')),
-			pocketId
+			pocketId,
+			recordedAt: parsedRecordedAt.value
 		}, {
 			ok: true,
 			action: entryType === 'Refund' ? 'paymentRefund' : 'paymentTransaction',
@@ -641,6 +649,56 @@ export const actions: Actions = {
 			{},
 			{ ok: true, action: 'paymentLinkCancel', messageKey: 'tickets.paymentLinks.cancelledSuccess' }
 		);
+	},
+	linkTransactions: async ({ request, fetch, cookies, params }) => {
+		const form = await request.formData();
+		const rawIds = form.getAll('transactionIds').map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
+		if (rawIds.length === 0) {
+			return fail(400, { ok: false, success: false, action: 'linkedTransactions', messageKey: 'tickets.linkedTransactions.selectRequired', variant: 'error' });
+		}
+		return submitJson(
+			fetch,
+			cookies.get('servora_session'),
+			`/service-tickets/${params.id}/transactions/link`,
+			'POST',
+			{ transactionIds: rawIds },
+			{ ok: true, action: 'linkedTransactions', messageKey: 'tickets.linkedTransactions.linkedSuccess' }
+		);
+	},
+	unlinkTransaction: async ({ request, fetch, cookies, params }) => {
+		const form = await request.formData();
+		const transactionId = Number(form.get('transactionId'));
+		if (!Number.isFinite(transactionId) || transactionId <= 0) {
+			return fail(400, { ok: false, success: false, action: 'linkedTransactions', messageKey: 'tickets.detail.error', variant: 'error' });
+		}
+		return submitJson(
+			fetch,
+			cookies.get('servora_session'),
+			`/service-tickets/${params.id}/transactions/${transactionId}/link`,
+			'DELETE',
+			{},
+			{ ok: true, action: 'linkedTransactions', messageKey: 'tickets.linkedTransactions.unlinkedSuccess' }
+		);
+	},
+	deleteTicket: async ({ request, fetch, cookies, params }) => {
+		const form = await request.formData();
+		const id = Number(form.get('id') || params.id);
+		const linkedTransactionMode = form.get('linkedTransactionMode')?.toString().trim() ?? '';
+		const voidReason = form.get('voidReason')?.toString().trim() ?? '';
+		const qs = new URLSearchParams();
+		if (linkedTransactionMode) qs.set('linkedTransactionMode', linkedTransactionMode);
+		if (voidReason) qs.set('voidReason', voidReason);
+		const suffix = qs.toString() ? `?${qs.toString()}` : '';
+		try {
+			await serverApiRequest(fetch, `/service-tickets/${id}${suffix}`, {
+				method: 'DELETE',
+				token: cookies.get('servora_session')
+			});
+			return { success: true, deleted: true };
+		} catch (error) {
+			if (error instanceof ServerApiError) return fail(error.status, { message: error.message });
+			throw error;
+		}
 	}
 };
 
@@ -666,6 +724,13 @@ function parseOptionalIsoDate(value: string | null) {
 	if (!value) return null;
 	const parsed = new Date(value);
 	return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+function parseOptionalDateTimeIso(raw: string | null): { value: string | null; invalid: boolean } {
+	if (!raw) return { value: null, invalid: false };
+	const parsed = new Date(raw);
+	if (Number.isNaN(parsed.getTime())) return { value: null, invalid: true };
+	return { value: parsed.toISOString(), invalid: false };
 }
 
 async function submitJson(fetcher: typeof fetch, token: string | undefined, path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, success: Record<string, unknown> = {}) {

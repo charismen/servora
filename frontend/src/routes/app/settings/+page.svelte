@@ -16,7 +16,7 @@
 		taxPercentFromInput
 	} from '$lib/utils/inventory-tax';
 	import { CURRENCIES } from '$lib/utils/currency';
-	import { handlePhoneInput, handlePhonePaste } from '$lib/utils/phone';
+	import { handlePhoneInput, handlePhonePaste, formatDisplayPhoneNumber, getCountryPhoneRule } from '$lib/utils/phone';
 	import type { InventoryTaxMode } from '$lib/types/settings';
 	import type { ActionData, PageData } from './$types';
 
@@ -26,7 +26,15 @@
 	const logoUrl = $derived(apiAssetUrl(settings.logoUrl));
 	let selectedLogoUrl = $state('');
 	let selectedLogoName = $state('');
+	let logoInput = $state<HTMLInputElement | undefined>();
 	let settingsForm: HTMLFormElement;
+
+	function clearPendingLogo() {
+		if (selectedLogoUrl) URL.revokeObjectURL(selectedLogoUrl);
+		selectedLogoUrl = '';
+		selectedLogoName = '';
+		if (logoInput) logoInput.value = '';
+	}
 	let showRiskyConfirm = $state(false);
 	let showResetConfirm = $state(false);
 	let allowRiskySubmit = false;
@@ -81,11 +89,40 @@
 		return form?.settings ?? data.settings;
 	}
 
+	let shopName = $state(initialSettings().shopName || '');
+	let email = $state(initialSettings().email || '');
+	let address = $state(initialSettings().address || '');
+	let receiptFooter = $state(initialSettings().receiptFooter || '');
+	let inventoryRoundingIncrement = $state(initialSettings().inventoryRoundingIncrement ?? 1000);
+	let inventoryDefaultUnit = $state(initialSettings().inventoryDefaultUnit ?? 'pcs');
+	let inventoryAllowDecimalQuantity = $state(initialSettings().inventoryAllowDecimalQuantity ?? true);
+	let inventoryAutoCreateCategoryOnImport = $state(initialSettings().inventoryAutoCreateCategoryOnImport ?? false);
+	let requirePhotoEvidenceOnIntake = $state(initialSettings().requirePhotoEvidenceOnIntake ?? false);
+	let showPhotoEvidenceOnPublicTracking = $state(initialSettings().showPhotoEvidenceOnPublicTracking ?? false);
+	let requireApprovalEstimate = $state(initialSettings().requireApprovalEstimate ?? false);
+	let allowUnpaidPickupOverride = $state(initialSettings().allowUnpaidPickupOverride ?? true);
+	let operationalOpenTime = $state(initialSettings().operationalOpenTime ?? '09:00');
+	let operationalCloseTime = $state(initialSettings().operationalCloseTime ?? '18:00');
+	let operationalDefaultBreakMinutes = $state(initialSettings().operationalDefaultBreakMinutes ?? 60);
+	let operationalRequiredWorkingDaysPerWeek = $state(initialSettings().operationalRequiredWorkingDaysPerWeek ?? 6);
+	let operationalRequiredWorkingDaysPerMonth = $state(initialSettings().operationalRequiredWorkingDaysPerMonth ?? 26);
+	let operationalTimeZone = $state(initialSettings().operationalTimeZone ?? '');
 	let ticketPrefix = $state(initialSettings().ticketPrefix || '');
 	let ticketDateFormat = $state(initialSettings().ticketDateFormat || 'yyyyMMdd');
 	let ticketStartNumber = $state(initialSettings().ticketStartNumber || 1);
 	let ticketMinDigits = $state(initialSettings().ticketMinDigits || 4);
 	let currencyCodeDraft = $state(initialSettings().currencyCode || 'IDR');
+	let phoneNumberDraft = $state(initialSettings().phoneNumber || '');
+	let whatsAppNumberDraft = $state(initialSettings().whatsAppNumber || '');
+	let maskPhoneCountryCode = $state(Boolean(initialSettings().maskPhoneCountryCode));
+	let maskWhatsAppCountryCode = $state(Boolean(initialSettings().maskWhatsAppCountryCode));
+	const defaultDialCode = $derived(`+${getCountryPhoneRule(settings.countryCode).dialCode}`);
+	const phonePreviewText = $derived(
+		formatDisplayPhoneNumber(phoneNumberDraft, maskPhoneCountryCode, settings.countryCode)
+	);
+	const whatsAppPreviewText = $derived(
+		formatDisplayPhoneNumber(whatsAppNumberDraft, maskWhatsAppCountryCode, settings.countryCode)
+	);
 	let inventoryTaxPercent = $state(initialSettings().inventoryDefaultTaxPercent ?? 11);
 	let inventoryTaxMode = $state<InventoryTaxMode>(normalizeTaxMode(initialSettings().inventoryDefaultTaxMode));
 	let inventoryTaxInput = $state<number | string>(
@@ -123,11 +160,33 @@
 
 	// Sync local state when settings loads/changes
 	$effect(() => {
+		shopName = settings.shopName || '';
+		email = settings.email || '';
+		address = settings.address || '';
+		receiptFooter = settings.receiptFooter || '';
+		inventoryRoundingIncrement = settings.inventoryRoundingIncrement ?? 1000;
+		inventoryDefaultUnit = settings.inventoryDefaultUnit ?? 'pcs';
+		inventoryAllowDecimalQuantity = settings.inventoryAllowDecimalQuantity ?? true;
+		inventoryAutoCreateCategoryOnImport = settings.inventoryAutoCreateCategoryOnImport ?? false;
+		requirePhotoEvidenceOnIntake = settings.requirePhotoEvidenceOnIntake ?? false;
+		showPhotoEvidenceOnPublicTracking = settings.showPhotoEvidenceOnPublicTracking ?? false;
+		requireApprovalEstimate = settings.requireApprovalEstimate ?? false;
+		allowUnpaidPickupOverride = settings.allowUnpaidPickupOverride ?? true;
+		operationalOpenTime = settings.operationalOpenTime ?? '09:00';
+		operationalCloseTime = settings.operationalCloseTime ?? '18:00';
+		operationalDefaultBreakMinutes = settings.operationalDefaultBreakMinutes ?? 60;
+		operationalRequiredWorkingDaysPerWeek = settings.operationalRequiredWorkingDaysPerWeek ?? 6;
+		operationalRequiredWorkingDaysPerMonth = settings.operationalRequiredWorkingDaysPerMonth ?? 26;
+		operationalTimeZone = settings.operationalTimeZone ?? '';
 		ticketPrefix = settings.ticketPrefix || '';
 		ticketDateFormat = settings.ticketDateFormat || 'yyyyMMdd';
 		ticketStartNumber = settings.ticketStartNumber || 1;
 		ticketMinDigits = settings.ticketMinDigits || 4;
 		currencyCodeDraft = settings.currencyCode || 'IDR';
+		phoneNumberDraft = settings.phoneNumber || '';
+		whatsAppNumberDraft = settings.whatsAppNumber || '';
+		maskPhoneCountryCode = Boolean(settings.maskPhoneCountryCode);
+		maskWhatsAppCountryCode = Boolean(settings.maskWhatsAppCountryCode);
 		inventoryTaxPercent = settings.inventoryDefaultTaxPercent ?? 11;
 		inventoryTaxMode = normalizeTaxMode(settings.inventoryDefaultTaxMode);
 		inventoryTaxInput = taxInputFromPercent(inventoryTaxPercent, inventoryTaxMode);
@@ -188,7 +247,10 @@
 					toast.error(formatEnhanceUnexpectedError(result.error, t));
 					return;
 				}
-				await update();
+				await update({ reset: false, invalidateAll: true });
+				if (result.type === 'success') {
+					clearPendingLogo();
+				}
 			} finally {
 				saving = false;
 			}
@@ -357,38 +419,78 @@
 							name="shopName" 
 							class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary shadow-2xs" 
 							type="text" 
-							value={settings.shopName || ''} 
+							bind:value={shopName} 
 							required 
 						/>
 					</div>
 					
 					<div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
-						<div class="space-y-1 block">
+						<div class="space-y-1.5 block">
 							<label class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block" for="whatsAppNumber">{t('settings.whatsappPhone')}</label>
 							<input 
 								id="whatsAppNumber" 
 								name="whatsAppNumber" 
 								class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary shadow-2xs" 
 								type="tel" 
-								value={settings.whatsAppNumber || ''} 
+								bind:value={whatsAppNumberDraft}
 								required 
-								oninput={handlePhoneInput}
-								onpaste={handlePhonePaste}
+								oninput={(e) => {
+									handlePhoneInput(e, defaultDialCode);
+									whatsAppNumberDraft = (e.currentTarget as HTMLInputElement).value;
+								}}
+								onpaste={(e) => {
+									handlePhonePaste(e, defaultDialCode);
+									whatsAppNumberDraft = (e.currentTarget as HTMLInputElement).value;
+								}}
 							/>
+							<label class="flex items-start gap-2 pt-0.5 text-caption text-secondary cursor-pointer select-none">
+								<input
+									type="checkbox"
+									name="maskWhatsAppCountryCode"
+									bind:checked={maskWhatsAppCountryCode}
+									class="mt-0.5 rounded border-stone accent-ink"
+								/>
+								<span class="leading-snug">
+									{t('settings.maskWhatsAppCountryCode')}
+									{#if whatsAppPreviewText}
+										<span class="block text-[11px] font-mono text-primary/80 mt-0.5">{t('settings.phoneDisplayPreview')}: {whatsAppPreviewText}</span>
+									{/if}
+								</span>
+							</label>
 						</div>
 						
-						<div class="space-y-1 block">
+						<div class="space-y-1.5 block">
 							<label class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block" for="phoneNumber">{t('settings.phoneNumber')}</label>
 							<input 
 								id="phoneNumber" 
 								name="phoneNumber" 
 								class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary shadow-2xs" 
 								type="tel" 
-								value={settings.phoneNumber || ''} 
+								bind:value={phoneNumberDraft}
 								required 
-								oninput={handlePhoneInput}
-								onpaste={handlePhonePaste}
+								oninput={(e) => {
+									handlePhoneInput(e, defaultDialCode);
+									phoneNumberDraft = (e.currentTarget as HTMLInputElement).value;
+								}}
+								onpaste={(e) => {
+									handlePhonePaste(e, defaultDialCode);
+									phoneNumberDraft = (e.currentTarget as HTMLInputElement).value;
+								}}
 							/>
+							<label class="flex items-start gap-2 pt-0.5 text-caption text-secondary cursor-pointer select-none">
+								<input
+									type="checkbox"
+									name="maskPhoneCountryCode"
+									bind:checked={maskPhoneCountryCode}
+									class="mt-0.5 rounded border-stone accent-ink"
+								/>
+								<span class="leading-snug">
+									{t('settings.maskPhoneCountryCode')}
+									{#if phonePreviewText}
+										<span class="block text-[11px] font-mono text-primary/80 mt-0.5">{t('settings.phoneDisplayPreview')}: {phonePreviewText}</span>
+									{/if}
+								</span>
+							</label>
 						</div>
 					</div>
 
@@ -400,7 +502,7 @@
 								name="email" 
 								class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary shadow-2xs" 
 								type="email" 
-								value={settings.email || ''} 
+								bind:value={email} 
 								required 
 							/>
 						</div>
@@ -471,11 +573,11 @@
 							</label>
 							<label class="space-y-1.5 block">
 								<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block leading-4">{t('settings.inventoryRoundingIncrement')}</span>
-								<input name="inventoryRoundingIncrement" type="number" min="1" step="1" value={settings.inventoryRoundingIncrement ?? 1000} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm font-mono tabular-nums text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary" />
+								<input name="inventoryRoundingIncrement" type="number" min="1" step="1" bind:value={inventoryRoundingIncrement} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm font-mono tabular-nums text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary" />
 							</label>
 							<label class="space-y-1.5 block">
 								<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block leading-4">{t('settings.inventoryDefaultUnit')}</span>
-								<input name="inventoryDefaultUnit" value={settings.inventoryDefaultUnit ?? 'pcs'} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary" />
+								<input name="inventoryDefaultUnit" bind:value={inventoryDefaultUnit} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary" />
 							</label>
 						</div>
 						<div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
@@ -503,11 +605,11 @@
 						</p>
 						<div class="flex flex-wrap gap-md text-body-sm text-secondary pt-1 border-t border-stone/60">
 							<label class="flex items-center gap-sm cursor-pointer select-none">
-								<input name="inventoryAllowDecimalQuantity" type="checkbox" checked={settings.inventoryAllowDecimalQuantity ?? true} class="rounded border-stone text-primary focus:ring-primary" />
+								<input name="inventoryAllowDecimalQuantity" type="checkbox" bind:checked={inventoryAllowDecimalQuantity} class="rounded border-stone text-primary focus:ring-primary" />
 								<span class="font-medium text-primary text-body-sm">{t('settings.inventoryAllowDecimalQuantity')}</span>
 							</label>
 							<label class="flex items-center gap-sm cursor-pointer select-none">
-								<input name="inventoryAutoCreateCategoryOnImport" type="checkbox" checked={settings.inventoryAutoCreateCategoryOnImport ?? false} class="rounded border-stone text-primary focus:ring-primary" />
+								<input name="inventoryAutoCreateCategoryOnImport" type="checkbox" bind:checked={inventoryAutoCreateCategoryOnImport} class="rounded border-stone text-primary focus:ring-primary" />
 								<span class="font-medium text-primary text-body-sm">{t('settings.inventoryAutoCreateCategoryOnImport')}</span>
 							</label>
 						</div>
@@ -520,8 +622,9 @@
 							name="address" 
 							class="w-full rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary shadow-2xs" 
 							rows="3" 
+							bind:value={address}
 							required
-						>{settings.address || ''}</textarea>
+						></textarea>
 					</div>
 
 					<div class="space-y-1 block">
@@ -531,7 +634,8 @@
 							name="receiptFooter" 
 							class="w-full rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary shadow-2xs" 
 							rows="3"
-						>{settings.receiptFooter || ''}</textarea>
+							bind:value={receiptFooter}
+						></textarea>
 					</div>
 				</div>
 
@@ -555,7 +659,7 @@
 							{/if}
 							<p class="text-caption text-secondary mt-1 whitespace-pre-line">{t('settings.logoHint')}</p>
 						</label>
-						<input id="logo" name="logo" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onchange={handleLogoChange} />
+						<input id="logo" bind:this={logoInput} name="logo" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onchange={handleLogoChange} />
 						<p class="text-caption text-secondary text-center">{t('settings.logoUsageHint')}</p>
 					</div>
 				</div>
@@ -570,28 +674,28 @@
 			</div>
 			<div class="grid grid-cols-1 md:grid-cols-2 gap-md">
 				<label class="flex items-start gap-sm rounded-xl border border-stone bg-ash/30 p-md text-body-sm text-secondary hover:bg-ash/60 transition-colors cursor-pointer select-none">
-					<input class="mt-0.5 rounded border-stone text-primary focus:ring-primary" name="requirePhotoEvidenceOnIntake" type="checkbox" checked={settings.requirePhotoEvidenceOnIntake ?? false} />
+					<input class="mt-0.5 rounded border-stone text-primary focus:ring-primary" name="requirePhotoEvidenceOnIntake" type="checkbox" bind:checked={requirePhotoEvidenceOnIntake} />
 					<div>
 						<span class="font-semibold text-primary block">{t('settings.requirePhotoEvidenceOnIntake')}</span>
 						<span class="text-caption text-secondary block mt-0.5">{t('settings.ruleRequirePhotoHint')}</span>
 					</div>
 				</label>
 				<label class="flex items-start gap-sm rounded-xl border border-stone bg-ash/30 p-md text-body-sm text-secondary hover:bg-ash/60 transition-colors cursor-pointer select-none">
-					<input class="mt-0.5 rounded border-stone text-primary focus:ring-primary" name="showPhotoEvidenceOnPublicTracking" type="checkbox" checked={settings.showPhotoEvidenceOnPublicTracking ?? false} />
+					<input class="mt-0.5 rounded border-stone text-primary focus:ring-primary" name="showPhotoEvidenceOnPublicTracking" type="checkbox" bind:checked={showPhotoEvidenceOnPublicTracking} />
 					<div>
 						<span class="font-semibold text-primary block">{t('settings.showPhotoEvidenceOnPublicTracking')}</span>
 						<span class="text-caption text-secondary block mt-0.5">{t('settings.rulePublicPhotoHint')}</span>
 					</div>
 				</label>
 				<label class="flex items-start gap-sm rounded-xl border border-stone bg-ash/30 p-md text-body-sm text-secondary hover:bg-ash/60 transition-colors cursor-pointer select-none">
-					<input class="mt-0.5 rounded border-stone text-primary focus:ring-primary" name="requireApprovalEstimate" type="checkbox" checked={settings.requireApprovalEstimate ?? false} />
+					<input class="mt-0.5 rounded border-stone text-primary focus:ring-primary" name="requireApprovalEstimate" type="checkbox" bind:checked={requireApprovalEstimate} />
 					<div>
 						<span class="font-semibold text-primary block">{t('settings.requireApprovalEstimate')}</span>
 						<span class="text-caption text-secondary block mt-0.5">{t('settings.ruleApprovalEstimateHint')}</span>
 					</div>
 				</label>
 				<label class="flex items-start gap-sm rounded-xl border border-stone bg-ash/30 p-md text-body-sm text-secondary hover:bg-ash/60 transition-colors cursor-pointer select-none">
-					<input class="mt-0.5 rounded border-stone text-primary focus:ring-primary" name="allowUnpaidPickupOverride" type="checkbox" checked={settings.allowUnpaidPickupOverride ?? true} />
+					<input class="mt-0.5 rounded border-stone text-primary focus:ring-primary" name="allowUnpaidPickupOverride" type="checkbox" bind:checked={allowUnpaidPickupOverride} />
 					<div>
 						<span class="font-semibold text-primary block">{t('settings.allowUnpaidPickupOverride')}</span>
 						<span class="text-caption text-secondary block mt-0.5">{t('settings.ruleUnpaidPickupHint')}</span>
@@ -607,23 +711,23 @@
 				<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-md">
 					<div class="flex flex-col gap-1.5 min-w-0">
 						<label for="settings-open-time" class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block truncate">{t('settings.operationalOpenTime')}</label>
-						<TimePicker id="settings-open-time" name="operationalOpenTime" value={settings.operationalOpenTime ?? '09:00'} required />
+						<TimePicker id="settings-open-time" name="operationalOpenTime" bind:value={operationalOpenTime} required />
 					</div>
 					<div class="flex flex-col gap-1.5 min-w-0">
 						<label for="settings-close-time" class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block truncate">{t('settings.operationalCloseTime')}</label>
-						<TimePicker id="settings-close-time" name="operationalCloseTime" value={settings.operationalCloseTime ?? '18:00'} required />
+						<TimePicker id="settings-close-time" name="operationalCloseTime" bind:value={operationalCloseTime} required />
 					</div>
 					<label class="flex flex-col gap-1.5 min-w-0">
 						<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block truncate">{t('settings.operationalDefaultBreakMinutes')}</span>
-						<input name="operationalDefaultBreakMinutes" type="number" min="0" max="480" value={settings.operationalDefaultBreakMinutes ?? 60} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary box-border" required />
+						<input name="operationalDefaultBreakMinutes" type="number" min="0" max="480" bind:value={operationalDefaultBreakMinutes} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary box-border" required />
 					</label>
 					<label class="flex flex-col gap-1.5 min-w-0">
 						<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block truncate">{t('settings.operationalRequiredDaysWeek')}</span>
-						<input name="operationalRequiredWorkingDaysPerWeek" type="number" min="1" max="7" value={settings.operationalRequiredWorkingDaysPerWeek ?? 6} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary box-border" required />
+						<input name="operationalRequiredWorkingDaysPerWeek" type="number" min="1" max="7" bind:value={operationalRequiredWorkingDaysPerWeek} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary box-border" required />
 					</label>
 					<label class="flex flex-col gap-1.5 min-w-0">
 						<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block truncate">{t('settings.operationalRequiredDaysMonth')}</span>
-						<input name="operationalRequiredWorkingDaysPerMonth" type="number" min="1" max="31" value={settings.operationalRequiredWorkingDaysPerMonth ?? 26} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary box-border" required />
+						<input name="operationalRequiredWorkingDaysPerMonth" type="number" min="1" max="31" bind:value={operationalRequiredWorkingDaysPerMonth} class="w-full h-10 rounded-input border border-stone bg-white px-3 py-2 text-body-sm text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary box-border" required />
 					</label>
 				</div>
 				<div class="pt-3 border-t border-stone/60">
@@ -631,7 +735,7 @@
 						<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block whitespace-nowrap">{t('settings.operationalTimeZone')}</span>
 						<Dropdown
 							name="operationalTimeZone"
-							value={settings.operationalTimeZone ?? ''}
+							bind:value={operationalTimeZone}
 							options={[
 								{ value: 'Asia/Jakarta', label: 'Asia/Jakarta (WIB · UTC+7 · Jakarta, Java, Sumatra)' },
 								{ value: 'Asia/Makassar', label: 'Asia/Makassar (WITA · UTC+8 · Bali, Makassar, Balikpapan)' },
@@ -818,7 +922,7 @@
 										toast.error(formatEnhanceUnexpectedError(result.error, t));
 										return;
 									}
-									await update();
+									await update({ reset: false, invalidateAll: true });
 								} finally {
 									resetting = false;
 									showResetConfirm = false;

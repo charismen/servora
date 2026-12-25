@@ -427,11 +427,11 @@
 								</div>
 								{#if worker.pendingShiftCount > 0}
 									<a
-										class="mt-1.5 inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-800 hover:underline"
+										class="group/link mt-1.5 inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-800"
 										href={`/app/attendance?from=${filterFrom}&to=${filterTo}&userId=${worker.userId}&status=Pending`}
 									>
-										<span class="material-symbols-outlined text-[12px]">schedule</span>
-										<span>{worker.pendingShiftCount} {t('payroll.pendingShiftsWarning')}</span>
+										<span class="material-symbols-outlined text-[12px]" aria-hidden="true">schedule</span>
+										<span class="group-hover/link:underline underline-offset-2">{worker.pendingShiftCount} {t('payroll.pendingShiftsWarning')}</span>
 									</a>
 								{/if}
 							</td>

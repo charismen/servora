@@ -77,6 +77,32 @@ test('resolveHttpFailure maps gateway errors cleanly', () => {
 	assert.equal(res.errorKey, 'common.serverUnavailable');
 });
 
+test('resolveHttpFailure maps 429 rate limit responses cleanly', () => {
+	const res = resolveHttpFailure(
+		{
+			status: 429,
+			rawText: JSON.stringify({ status: 429, title: 'Too Many Requests' }),
+			contentType: 'application/json'
+		},
+		t
+	);
+	assert.equal(res.errorKey, 'common.tooManyRequests');
+	assert.equal(res.message, 'common.tooManyRequests');
+});
+
+test('parseSafeJsonResponse maps 429 JSON response to common.tooManyRequests', async () => {
+	const response = new Response(
+		JSON.stringify({ status: 429, title: 'Too Many Requests', detail: 'Rate limit exceeded.' }),
+		{ status: 429, headers: { 'content-type': 'application/json' } }
+	);
+	const result = await parseSafeJsonResponse(response, t);
+	assert.equal(result.ok, false);
+	if (!result.ok) {
+		assert.equal(result.status, 429);
+		assert.equal(result.errorKey, 'common.tooManyRequests');
+	}
+});
+
 test('formatEnhanceUnexpectedError converts Safari JSON HTML parse errors into friendly message', () => {
 	const safariErr = new SyntaxError("JSON Parse error: Unrecognized token '<'");
 	assert.equal(formatEnhanceUnexpectedError(safariErr, t), 'common.invalidServerResponse');

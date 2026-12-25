@@ -4,7 +4,12 @@
 	import ReceiptView from '$lib/components/ReceiptView.svelte';
 	import { createTranslator } from '$lib/i18n';
 	import type { TicketReceipt } from '$lib/types/service-tickets';
-	import type { PrintTemplateSettings } from '$lib/types/settings';
+	import {
+		RECEIPT_PAPER_FORMAT_META,
+		normalizeReceiptPaperFormat,
+		type PrintTemplateSettings,
+		type ReceiptPaperFormat
+	} from '$lib/types/settings';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -19,12 +24,16 @@
 		showPhoneNumber: true,
 		showPaymentSummary: true,
 		showPaymentQrCode: false,
-		defaultPaperFormat: 'Thermal80mm',
+		defaultPaperFormat: 'a4_half',
 		showTaxBreakdown: true,
 		showTaxRegistrationNumber: true
 	});
 
-	let activePaperFormat = $state<'a4' | 'thermal'>('a4');
+	let activePaperFormat = $state<ReceiptPaperFormat>('a4_half');
+	let halfA4Exceeds = $state(false);
+	const activePaperMeta = $derived(
+		RECEIPT_PAPER_FORMAT_META.find((m) => m.id === activePaperFormat) ?? RECEIPT_PAPER_FORMAT_META[0]
+	);
 	const previewCurrency = $derived(data.profile.currencyCode ?? 'IDR');
 	const sampleWorkPrice = $derived(previewCurrency === 'USD' ? 45 : 250000);
 	const samplePartPrice = $derived(previewCurrency === 'USD' ? 95 : 500000);
@@ -59,9 +68,12 @@
 		showPhoneNumber: settings.showPhoneNumber,
 		showPaymentSummary: settings.showPaymentSummary,
 		showPaymentQrCode: Boolean(settings.showPaymentQrCode),
-		defaultPaperFormat: settings.defaultPaperFormat || 'Thermal80mm',
+		defaultPaperFormat: normalizeReceiptPaperFormat(settings.defaultPaperFormat),
 		showTaxBreakdown: settings.showTaxBreakdown ?? true,
 		showTaxRegistrationNumber: settings.showTaxRegistrationNumber ?? true,
+		countryCode: data.profile.countryCode ?? 'ID',
+		maskPhoneCountryCode: Boolean(data.profile.maskPhoneCountryCode),
+		maskWhatsAppCountryCode: Boolean(data.profile.maskWhatsAppCountryCode),
 		taxRateName: data.profile.taxEnabled ? `${data.profile.taxLabel || 'Tax'} 11%` : null,
 		taxRatePercent: data.profile.taxEnabled ? 11 : 0,
 		taxAmount: data.profile.taxEnabled ? Math.round(sampleTotalAmount * 0.11) : 0,
@@ -102,7 +114,9 @@
 	});
 
 	$effect(() => {
-		settings = { ...(form?.settings ?? data.settings) };
+		const next = form?.settings ?? data.settings;
+		settings = { ...next, defaultPaperFormat: normalizeReceiptPaperFormat(next.defaultPaperFormat) };
+		activePaperFormat = normalizeReceiptPaperFormat(next.defaultPaperFormat);
 	});
 </script>
 
@@ -199,21 +213,29 @@
 							</div>
 						</label>
 
-						<div class="space-y-1">
-							<label for="defaultPaperFormat" class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block">
+						<div class="space-y-1.5">
+							<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block">
 								{t('printTemplates.paperFormat')}
-							</label>
-							<select
-								id="defaultPaperFormat"
-								name="defaultPaperFormat"
-								bind:value={settings.defaultPaperFormat}
-								class="w-full h-10 rounded-input border border-stone bg-white px-3 text-body-sm text-primary"
-							>
-								<option value="Thermal58mm">Thermal 58mm</option>
-								<option value="Thermal80mm">Thermal 80mm</option>
-								<option value="A5">A5 Half-Letter</option>
-								<option value="A4">A4 Full Page</option>
-							</select>
+							</span>
+							<div class="grid grid-cols-1 gap-1.5">
+								{#each RECEIPT_PAPER_FORMAT_META as meta (meta.id)}
+									<label class="flex items-center gap-2.5 rounded-xl border p-2.5 text-caption cursor-pointer transition-colors {normalizeReceiptPaperFormat(settings.defaultPaperFormat) === meta.id ? 'border-ink bg-ash/60' : 'border-stone bg-white hover:bg-ash/30'}">
+										<input
+											type="radio"
+											name="defaultPaperFormat"
+											value={meta.id}
+											bind:group={settings.defaultPaperFormat}
+											onchange={() => (activePaperFormat = meta.id)}
+											class="accent-ink"
+										/>
+										<span class="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">{meta.icon}</span>
+										<div class="min-w-0">
+											<span class="font-semibold text-primary block leading-tight">{t(meta.labelKey)}</span>
+											<span class="text-[10.5px] text-secondary block">{t(meta.dimKey)}</span>
+										</div>
+									</label>
+								{/each}
+							</div>
 						</div>
 
 						<label class="flex items-start gap-sm rounded-xl border border-stone bg-ash/30 p-sm sm:p-md text-body-sm text-secondary hover:bg-ash/60 transition-colors cursor-pointer select-none">
@@ -253,35 +275,33 @@
 		<div class="space-y-sm min-w-0">
 			<!-- Stage Toolbar -->
 			<div class="flex flex-wrap items-center justify-between gap-sm bg-white border border-stone rounded-xl px-4 py-2.5 shadow-2xs">
-				<div class="flex items-center gap-2">
+				<div class="flex flex-wrap items-center gap-2">
 					<span class="text-label-caps font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block">
 						{t('settings.receiptPaperFormat')}
 					</span>
 					<!-- Segmented Paper Format Pill -->
-					<div class="inline-flex items-center p-0.5 rounded-lg border border-stone bg-ash/60">
-						<button
-							type="button"
-							onclick={() => (activePaperFormat = 'a4')}
-							class="px-3 py-1 rounded-md text-caption font-medium transition-all cursor-pointer flex items-center gap-1.5 {activePaperFormat === 'a4' ? 'bg-white text-primary font-semibold shadow-2xs' : 'text-secondary hover:text-primary'}"
-						>
-							<span class="material-symbols-outlined text-[15px]">description</span>
-							<span>{t('settings.receiptPaperA4')}</span>
-						</button>
-						<button
-							type="button"
-							onclick={() => (activePaperFormat = 'thermal')}
-							class="px-3 py-1 rounded-md text-caption font-medium transition-all cursor-pointer flex items-center gap-1.5 {activePaperFormat === 'thermal' ? 'bg-white text-primary font-semibold shadow-2xs' : 'text-secondary hover:text-primary'}"
-						>
-							<span class="material-symbols-outlined text-[15px]">receipt_long</span>
-							<span>{t('settings.receiptPaperThermal')}</span>
-						</button>
+					<div class="inline-flex flex-wrap items-center p-0.5 rounded-lg border border-stone bg-ash/60 gap-0.5">
+						{#each RECEIPT_PAPER_FORMAT_META as meta (meta.id)}
+							<button
+								type="button"
+								onclick={() => (activePaperFormat = meta.id)}
+								class="px-2.5 py-1 rounded-md text-caption font-medium transition-all cursor-pointer flex items-center gap-1.5 {activePaperFormat === meta.id ? 'bg-white text-primary font-semibold shadow-2xs' : 'text-secondary hover:text-primary'}"
+							>
+								<span class="material-symbols-outlined text-[15px]" aria-hidden="true">{meta.icon}</span>
+								<span>{t(meta.labelKey)}</span>
+							</button>
+						{/each}
 					</div>
 				</div>
 
 				<div class="flex items-center gap-2">
 					<span class="inline-flex items-center gap-1.5 text-caption font-medium text-secondary bg-ash/60 px-2.5 py-1 rounded-full border border-stone/60">
-						<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-						<span>{activePaperFormat === 'a4' ? t('settings.printPaperA4Spec') : t('settings.printPaperThermalSpec')}</span>
+						<span class="w-1.5 h-1.5 rounded-full {activePaperFormat === 'a4_half' && halfA4Exceeds ? 'bg-amber-500' : 'bg-emerald-500'}"></span>
+						<span>
+							{activePaperFormat === 'a4_half' && halfA4Exceeds
+								? t('settings.receiptPaperDimA4Expanded')
+								: t(activePaperMeta.dimKey)}
+						</span>
 					</span>
 				</div>
 			</div>
@@ -293,6 +313,7 @@
 					publicTrackingUrl="https://example.com/track/sample-token"
 					locale={data.locale}
 					paperFormat={activePaperFormat}
+					onHalfA4OverflowChange={(exceeds) => (halfA4Exceeds = exceeds)}
 				/>
 			</div>
 		</div>

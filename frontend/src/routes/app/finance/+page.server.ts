@@ -199,6 +199,7 @@ export const actions: Actions = {
 					notes: String(form.get('notes') ?? '').trim() || null,
 					taxRateId: taxRateIdRaw ? Number(taxRateIdRaw) : null,
 					taxCalculationMode: String(form.get('taxCalculationMode') ?? '').trim() || null,
+					serviceTicketId: form.get('serviceTicketId') ? Number(form.get('serviceTicketId')) : null,
 					items
 				}
 			});
@@ -254,6 +255,7 @@ export const actions: Actions = {
 					notes: String(form.get('notes') ?? '').trim() || null,
 					taxRateId: taxRateIdRaw ? Number(taxRateIdRaw) : null,
 					taxCalculationMode: String(form.get('taxCalculationMode') ?? '').trim() || null,
+					serviceTicketId: form.get('serviceTicketId') ? Number(form.get('serviceTicketId')) : null,
 					items
 				}
 			});
@@ -281,7 +283,8 @@ export const actions: Actions = {
 					referenceNumber: String(form.get('referenceNumber') ?? '').trim() || null,
 					notes: String(form.get('notes') ?? '').trim() || null,
 					taxRateId: taxRateIdRaw ? Number(taxRateIdRaw) : null,
-					taxCalculationMode: String(form.get('taxCalculationMode') ?? '').trim() || null
+					taxCalculationMode: String(form.get('taxCalculationMode') ?? '').trim() || null,
+					serviceTicketId: form.get('serviceTicketId') ? Number(form.get('serviceTicketId')) : null
 				}
 			});
 			return { ok: true };
@@ -371,7 +374,10 @@ export const actions: Actions = {
 			await serverApiRequest(fetch, `/finance/${id}/void`, {
 				method: 'POST',
 				token,
-				body: { reason: String(form.get('reason') ?? '').trim() }
+				body: {
+					reason: String(form.get('reason') ?? '').trim(),
+					confirmTicketSync: form.get('confirmTicketSync') === 'on' || form.get('confirmTicketSync') === 'true'
+				}
 			});
 			return { ok: true };
 		} catch (err) {

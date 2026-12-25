@@ -3,6 +3,7 @@
 	import { createTranslator, formatCurrency, formatDate, resolveTerminology } from '$lib/i18n';
 	import { apiAssetUrl } from '$lib/media';
 	import { formatEnhanceUnexpectedError } from '$lib/utils/http';
+	import { formatDisplayPhoneNumber, toWhatsAppDigits } from '$lib/utils/phone';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -10,6 +11,15 @@
 	const tracking = $derived(data.tracking);
 	const terms = $derived(resolveTerminology(tracking?.terminology, data.locale));
 	const shopLogoUrl = $derived(apiAssetUrl(tracking?.shopLogoUrl));
+	const displayShopWhatsApp = $derived(
+		formatDisplayPhoneNumber(tracking?.shopWhatsAppNumber, tracking?.maskWhatsAppCountryCode ?? false, tracking?.countryCode)
+	);
+	const whatsAppLinkDigits = $derived(toWhatsAppDigits(tracking?.shopWhatsAppNumber, tracking?.countryCode));
+	const displayShopPhone = $derived(
+		tracking?.showPhoneNumber !== false
+			? formatDisplayPhoneNumber(tracking?.shopPhoneNumber, tracking?.maskPhoneCountryCode ?? false, tracking?.countryCode)
+			: ''
+	);
 	let verifying = $state(false);
 	let verifyError = $state('');
 	let phoneLastFour = $state('');
@@ -206,6 +216,34 @@
 						<p class="m-0 text-body-sm sm:text-body-base font-semibold text-primary break-words">{tracking.deviceSnapshot}</p>
 					</div>
 				</div>
+
+				{#if displayShopWhatsApp || displayShopPhone}
+					<div class="border-t border-stone/70 pt-3.5 flex flex-wrap items-center justify-between gap-2 text-caption">
+						<span class="text-[11px] font-semibold text-secondary uppercase tracking-wider">{t('tracking.shopContact')}</span>
+						<div class="flex flex-wrap items-center gap-2">
+							{#if displayShopWhatsApp && whatsAppLinkDigits}
+								<a
+									href={`https://wa.me/${whatsAppLinkDigits}`}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="group/link inline-flex items-center gap-1.5 rounded-button border border-stone bg-ash/40 hover:bg-ash px-2.5 py-1 text-primary font-medium transition-colors"
+								>
+									<span class="text-[11px] text-secondary">{t('receipt.whatsApp')}:</span>
+									<span class="font-mono tabular-nums group-hover/link:underline underline-offset-2">{displayShopWhatsApp}</span>
+								</a>
+							{/if}
+							{#if displayShopPhone && tracking.shopPhoneNumber}
+								<a
+									href={`tel:${tracking.shopPhoneNumber}`}
+									class="group/link inline-flex items-center gap-1.5 rounded-button border border-stone bg-ash/40 hover:bg-ash px-2.5 py-1 text-primary font-medium transition-colors"
+								>
+									<span class="text-[11px] text-secondary">{t('receipt.phone')}:</span>
+									<span class="font-mono tabular-nums group-hover/link:underline underline-offset-2">{displayShopPhone}</span>
+								</a>
+							{/if}
+						</div>
+					</div>
+				{/if}
 
 				{#if (tracking.serviceLocationType && tracking.serviceLocationType !== 'InShop') || (tracking.publicFields && tracking.publicFields.length > 0)}
 					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-surface border border-stone/60 p-3.5 text-xs">

@@ -292,9 +292,56 @@ public static class ServiceTicketEndpoints
         decimal NetAmount = 0m,
         string TaxRegistrationNumber = "",
         string CountryCode = "ID",
-        string DefaultPaperFormat = "Thermal80mm",
+        string DefaultPaperFormat = PrintTemplatePaperFormats.A4Half,
         bool ShowTaxBreakdown = true,
-        bool ShowTaxRegistrationNumber = true);
+        bool ShowTaxRegistrationNumber = true,
+        bool MaskPhoneCountryCode = false,
+        bool MaskWhatsAppCountryCode = false);
+
+    public sealed record TicketLinkedTransactionDto(
+        int Id,
+        string TransactionNumber,
+        string Type,
+        string Direction,
+        int PocketId,
+        string PocketName,
+        decimal Amount,
+        DateTimeOffset TransactionDate,
+        string? CounterpartyName,
+        string? ReferenceNumber,
+        string? Notes,
+        int? PaymentRecordId,
+        bool IsTicketPayment,
+        bool IsVoided,
+        string? VoidReason,
+        DateTimeOffset CreatedAt);
+
+    public sealed record TicketDeletionLinkedTransactionDto(
+        int Id,
+        string TransactionNumber,
+        string Type,
+        string Direction,
+        decimal Amount,
+        DateTimeOffset TransactionDate,
+        string PocketName,
+        bool IsTicketPayment,
+        bool IsInClosedMonth,
+        bool CanVoid,
+        string? BlockingReason);
+
+    public sealed record TicketDeletionPreviewDto(
+        int TicketId,
+        string TicketNumber,
+        bool HasActiveLinkedTransactions,
+        bool HasTicketPayments,
+        bool HasManualTransactions,
+        bool HasBlockingTransactions,
+        bool CanVoidAll,
+        bool CanUnlinkManual,
+        bool RequiresTransactionsManageToVoidManual,
+        IReadOnlyList<TicketDeletionLinkedTransactionDto> ActiveLinkedTransactions);
+
+    public sealed record LinkTransactionsRequest(IReadOnlyList<int> TransactionIds);
 
     public sealed record CreateTicketRequest(
         int CustomerId,
@@ -630,6 +677,26 @@ public static class ServiceTicketEndpoints
             .WithOpenApi()
             .RequireAuthorization(ApplicationPermissions.ServiceTicketsWrite);
 
+        app.MapGet("/service-tickets/{id:int}/deletion-preview", GetTicketDeletionPreviewAsync)
+            .WithName("GetServiceTicketDeletionPreview")
+            .WithOpenApi()
+            .RequireAuthorization(ApplicationPermissions.ServiceTicketsDelete);
+
+        app.MapGet("/service-tickets/{id:int}/transactions", GetTicketTransactionsAsync)
+            .WithName("GetServiceTicketTransactions")
+            .WithOpenApi()
+            .RequireAuthorization(ApplicationPermissions.TransactionsRead);
+
+        app.MapPost("/service-tickets/{id:int}/transactions/link", LinkTransactionsToTicketAsync)
+            .WithName("LinkTransactionsToServiceTicket")
+            .WithOpenApi()
+            .RequireAuthorization(ApplicationPermissions.TransactionsWrite);
+
+        app.MapDelete("/service-tickets/{id:int}/transactions/{transactionId:int}/link", UnlinkTransactionFromTicketAsync)
+            .WithName("UnlinkTransactionFromServiceTicket")
+            .WithOpenApi()
+            .RequireAuthorization(ApplicationPermissions.TransactionsWrite);
+
         app.MapDelete("/service-tickets/{id:int}", DeleteTicketAsync)
             .WithName("DeleteServiceTicket")
             .WithOpenApi()
@@ -682,6 +749,8 @@ public static class ServiceTicketEndpoints
             var term = search.Trim();
             query = query.Where(ticket =>
                 ticket.TicketNumber.Contains(term) ||
+                (ticket.Customer != null && ticket.Customer.FullName.Contains(term)) ||
+                (ticket.Customer != null && ticket.Customer.PhoneNumber.Contains(term)) ||
                 ticket.CustomerNameSnapshot.Contains(term) ||
                 ticket.CustomerPhoneSnapshot.Contains(term) ||
                 ticket.DeviceSnapshot.Contains(term));
@@ -723,8 +792,8 @@ public static class ServiceTicketEndpoints
             .Select(ticket => new TicketSummaryDto(
                 ticket.Id,
                 ticket.TicketNumber,
-                ticket.CustomerNameSnapshot,
-                ticket.CustomerPhoneSnapshot,
+                ticket.Customer != null && !string.IsNullOrWhiteSpace(ticket.Customer.FullName) ? ticket.Customer.FullName : ticket.CustomerNameSnapshot,
+                ticket.Customer != null && !string.IsNullOrWhiteSpace(ticket.Customer.PhoneNumber) ? ticket.Customer.PhoneNumber : ticket.CustomerPhoneSnapshot,
                 ticket.DeviceSnapshot,
                 ticket.Status.Name,
                 ticket.Status.Color,
@@ -1146,7 +1215,7 @@ public static class ServiceTicketEndpoints
                 ticket.Id,
                 ticket.StatusId,
                 ticket.TicketNumber,
-                ticket.CustomerNameSnapshot,
+                CustomerName = ticket.Customer != null && !string.IsNullOrWhiteSpace(ticket.Customer.FullName) ? ticket.Customer.FullName : ticket.CustomerNameSnapshot,
                 ticket.DeviceSnapshot,
                 ticket.Complaint,
                 ticket.Priority,
@@ -1185,7 +1254,7 @@ public static class ServiceTicketEndpoints
                     .Select(ticket => new KanbanTicketDto(
                         ticket.Id,
                         ticket.TicketNumber,
-                        ticket.CustomerNameSnapshot,
+                        ticket.CustomerName,
                         ticket.DeviceSnapshot,
                         ticket.Complaint,
                         ticket.Priority.ToString(),
@@ -1240,6 +1309,8 @@ public static class ServiceTicketEndpoints
                 Ticket = item,
                 StatusName = item.Status.Name,
                 StatusColor = item.Status.Color,
+                CustomerFullName = item.Customer != null ? item.Customer.FullName : null,
+                CustomerPhoneNumber = item.Customer != null ? item.Customer.PhoneNumber : null,
                 AssignedTechnician = item.AssignedTechnicianUser == null ? null : (item.AssignedTechnicianUser.FirstName + " " + item.AssignedTechnicianUser.LastName).Trim(),
                 ServiceResourceName = item.ServiceResource == null ? null : item.ServiceResource.Name,
                 HasPendingApproval = context.ApprovalRequests.Any(approval => approval.ShopId == shopId && approval.ServiceTicketId == item.Id && approval.Status == ApprovalStatus.Pending),
@@ -1299,8 +1370,8 @@ public static class ServiceTicketEndpoints
             ticket.Ticket.StatusId,
             ticket.StatusName,
             ticket.StatusColor,
-            ticket.Ticket.CustomerNameSnapshot,
-            ticket.Ticket.CustomerPhoneSnapshot,
+            !string.IsNullOrWhiteSpace(ticket.CustomerFullName) ? ticket.CustomerFullName : ticket.Ticket.CustomerNameSnapshot,
+            !string.IsNullOrWhiteSpace(ticket.CustomerPhoneNumber) ? ticket.CustomerPhoneNumber : ticket.Ticket.CustomerPhoneSnapshot,
             ticket.Ticket.DeviceSnapshot,
             ticket.Ticket.Priority.ToString(),
             ticket.Ticket.Complaint,
@@ -1400,7 +1471,9 @@ public static class ServiceTicketEndpoints
             .Select(item => new
             {
                 Ticket = item,
-                Status = item.Status.Name
+                Status = item.Status.Name,
+                CustomerFullName = item.Customer != null ? item.Customer.FullName : null,
+                CustomerPhoneNumber = item.Customer != null ? item.Customer.PhoneNumber : null
             })
             .FirstOrDefaultAsync(cancellationToken);
         if (ticketRow is null) return Results.NotFound();
@@ -1527,8 +1600,8 @@ public static class ServiceTicketEndpoints
         return Results.Ok(new TicketReceiptDto(
             ticket.Id,
             ticket.TicketNumber,
-            ticket.CustomerNameSnapshot,
-            ticket.CustomerPhoneSnapshot,
+            !string.IsNullOrWhiteSpace(ticketRow.CustomerFullName) ? ticketRow.CustomerFullName : ticket.CustomerNameSnapshot,
+            !string.IsNullOrWhiteSpace(ticketRow.CustomerPhoneNumber) ? ticketRow.CustomerPhoneNumber : ticket.CustomerPhoneSnapshot,
             ticket.DeviceSnapshot,
             ticket.Complaint,
             ticket.InitialDiagnosis,
@@ -1585,7 +1658,9 @@ public static class ServiceTicketEndpoints
             settings.CountryCode,
             printSettings.DefaultPaperFormat,
             printSettings.ShowTaxBreakdown,
-            printSettings.ShowTaxRegistrationNumber));
+            printSettings.ShowTaxRegistrationNumber,
+            settings.MaskPhoneCountryCode,
+            settings.MaskWhatsAppCountryCode));
     }
 
     private static async Task<IResult> LogReceiptPrintAsync(
@@ -3337,17 +3412,552 @@ public static class ServiceTicketEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> DeleteTicketAsync(int id, AppDbContext context, IShopContext shopContext, IActivityLogger activityLogger, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    private static async Task<IResult> GetTicketDeletionPreviewAsync(
+        int id,
+        AppDbContext context,
+        IShopContext shopContext,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+        var ticket = await context.ServiceTickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == id && item.ShopId == shopId && item.DeletedAt == null, cancellationToken);
+        if (ticket is null) return Results.NotFound();
+
+        var activeTxs = await context.FinancialTransactions
+            .AsNoTracking()
+            .Include(t => t.Pocket)
+            .Include(t => t.Items)
+            .Where(t => t.ShopId == shopId && t.ServiceTicketId == id && !t.IsVoided)
+            .OrderByDescending(t => t.TransactionDate)
+            .ThenByDescending(t => t.Id)
+            .ToListAsync(cancellationToken);
+
+        var activePaymentsWithoutTx = await context.PaymentRecords
+            .AsNoTracking()
+            .Where(r => r.ShopId == shopId && r.ServiceTicketId == id && !r.IsVoided && r.EntryType != PaymentEntryType.BillingUpdate)
+            .Where(r => !context.FinancialTransactions.Any(t => t.ShopId == shopId && t.PaymentRecordId == r.Id && !t.IsVoided))
+            .ToListAsync(cancellationToken);
+
+        var canManageTransactions = await HasAnyPermissionAsync(
+            context, principal, shopId, [ApplicationPermissions.TransactionsManage], cancellationToken);
+
+        var ticketReservedByItem = await context.TicketInventoryUsages
+            .AsNoTracking()
+            .Where(u => u.ShopId == shopId && u.ServiceTicketId == id)
+            .GroupBy(u => u.InventoryItemId)
+            .Select(g => new
+            {
+                InventoryItemId = g.Key,
+                ReservedQty = g.Sum(u => u.Quantity - u.ConsumedQuantity - u.ReleasedQuantity)
+            })
+            .ToDictionaryAsync(x => x.InventoryItemId, x => Math.Max(0m, x.ReservedQty), cancellationToken);
+
+        var purchaseItemIds = activeTxs
+            .Where(t => t.Type == FinancialTransactionType.Purchase)
+            .SelectMany(t => t.Items)
+            .Where(i => i.InventoryItemId.HasValue)
+            .Select(i => i.InventoryItemId!.Value)
+            .Distinct()
+            .ToList();
+
+        var purchaseInventoryMap = purchaseItemIds.Count == 0
+            ? new Dictionary<int, InventoryItem>()
+            : await context.InventoryItems
+                .AsNoTracking()
+                .Where(i => i.ShopId == shopId && purchaseItemIds.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, cancellationToken);
+
+        var items = new List<TicketDeletionLinkedTransactionDto>(activeTxs.Count + activePaymentsWithoutTx.Count);
+        foreach (var tx in activeTxs)
+        {
+            var isTicketPayment = tx.PaymentRecordId.HasValue || tx.Type is FinancialTransactionType.TicketSale or FinancialTransactionType.TicketRefund;
+            var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, tx.TransactionDate, cancellationToken);
+            string? blockingReason = closedError;
+
+            if (blockingReason is null && tx.DistributionRunId.HasValue)
+            {
+                blockingReason = "Transaction belongs to a profit distribution run and cannot be voided directly.";
+            }
+
+            if (blockingReason is null && tx.Type == FinancialTransactionType.Purchase && tx.Items.Any(i => i.InventoryItemId.HasValue))
+            {
+                foreach (var line in tx.Items.Where(i => i.InventoryItemId.HasValue))
+                {
+                    if (purchaseInventoryMap.TryGetValue(line.InventoryItemId!.Value, out var invItem))
+                    {
+                        var releasedForThisTicket = ticketReservedByItem.GetValueOrDefault(invItem.Id, 0m);
+                        var effectiveReserved = Math.Max(0m, invItem.ReservedQuantity - releasedForThisTicket);
+                        var available = invItem.OnHandQuantity - effectiveReserved;
+                        if (available < line.Quantity)
+                        {
+                            blockingReason = $"Stock for '{invItem.Name}' has already been consumed or reserved (available: {available:0.##}, required to reverse: {line.Quantity:0.##}).";
+                            break;
+                        }
+                    }
+                }
+            }
+
+            var canVoid = blockingReason is null && (isTicketPayment || canManageTransactions);
+            items.Add(new TicketDeletionLinkedTransactionDto(
+                tx.Id,
+                tx.TransactionNumber,
+                tx.Type.ToString(),
+                tx.Direction.ToString(),
+                tx.Amount,
+                tx.TransactionDate,
+                tx.Pocket.Name,
+                isTicketPayment,
+                closedError is not null,
+                canVoid,
+                blockingReason));
+        }
+
+        foreach (var payment in activePaymentsWithoutTx)
+        {
+            var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, payment.RecordedAt, cancellationToken);
+            items.Add(new TicketDeletionLinkedTransactionDto(
+                -payment.Id,
+                $"PAY-{payment.Id}",
+                payment.EntryType == PaymentEntryType.Refund ? FinancialTransactionType.TicketRefund.ToString() : FinancialTransactionType.TicketSale.ToString(),
+                payment.EntryType == PaymentEntryType.Refund ? FinancialDirection.Out.ToString() : FinancialDirection.In.ToString(),
+                payment.TransactionAmount,
+                payment.RecordedAt,
+                payment.Method ?? "-",
+                true,
+                closedError is not null,
+                closedError is null,
+                closedError));
+        }
+
+        var hasActive = items.Count > 0;
+        var hasTicketPayments = items.Any(i => i.IsTicketPayment);
+        var hasManual = items.Any(i => !i.IsTicketPayment);
+        var hasBlockingPayment = items.Any(i => i.IsTicketPayment && i.BlockingReason is not null);
+        var hasBlockingAny = items.Any(i => i.BlockingReason is not null);
+        var requiresManage = hasManual && !canManageTransactions;
+        var canVoidAll = !hasBlockingAny && (!hasManual || canManageTransactions);
+        var canUnlinkManual = hasManual && !hasBlockingPayment;
+
+        return Results.Ok(new TicketDeletionPreviewDto(
+            ticket.Id,
+            ticket.TicketNumber,
+            hasActive,
+            hasTicketPayments,
+            hasManual,
+            hasBlockingAny,
+            canVoidAll,
+            canUnlinkManual,
+            requiresManage,
+            items));
+    }
+
+    private static async Task<IResult> GetTicketTransactionsAsync(
+        int id,
+        AppDbContext context,
+        IShopContext shopContext,
+        CancellationToken cancellationToken)
+    {
+        var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+        var exists = await context.ServiceTickets
+            .AsNoTracking()
+            .AnyAsync(t => t.Id == id && t.ShopId == shopId, cancellationToken);
+        if (!exists) return Results.NotFound();
+
+        var items = await context.FinancialTransactions
+            .AsNoTracking()
+            .Include(t => t.Pocket)
+            .Where(t => t.ShopId == shopId && t.ServiceTicketId == id)
+            .OrderByDescending(t => t.TransactionDate)
+            .ThenByDescending(t => t.Id)
+            .Select(t => new TicketLinkedTransactionDto(
+                t.Id,
+                t.TransactionNumber,
+                t.Type.ToString(),
+                t.Direction.ToString(),
+                t.PocketId,
+                t.Pocket.Name,
+                t.Amount,
+                t.TransactionDate,
+                t.CounterpartyName,
+                t.ReferenceNumber,
+                t.Notes,
+                t.PaymentRecordId,
+                t.PaymentRecordId.HasValue || t.Type == FinancialTransactionType.TicketSale || t.Type == FinancialTransactionType.TicketRefund,
+                t.IsVoided,
+                t.VoidReason,
+                t.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> LinkTransactionsToTicketAsync(
+        int id,
+        [FromBody] LinkTransactionsRequest request,
+        AppDbContext context,
+        IShopContext shopContext,
+        IActivityLogger activityLogger,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        if (request.TransactionIds is null || request.TransactionIds.Count == 0)
+        {
+            return Validation(("transactionIds", "Select at least one transaction to link."));
+        }
+
+        var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+        var ticket = await context.ServiceTickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == id && t.ShopId == shopId && t.DeletedAt == null, cancellationToken);
+        if (ticket is null) return Results.NotFound();
+
+        var requestedIds = request.TransactionIds.Distinct().ToList();
+        var txs = await context.FinancialTransactions
+            .Where(t => t.ShopId == shopId && requestedIds.Contains(t.Id))
+            .ToListAsync(cancellationToken);
+
+        if (txs.Count != requestedIds.Count)
+        {
+            return Validation(("transactionIds", "One or more selected transactions were not found."));
+        }
+
+        var allowedTypes = new HashSet<FinancialTransactionType>
+        {
+            FinancialTransactionType.StandaloneSale,
+            FinancialTransactionType.SaleRefund,
+            FinancialTransactionType.Purchase,
+            FinancialTransactionType.Cost
+        };
+
+        var activeTicketIds = txs
+            .Where(t => t.ServiceTicketId.HasValue && t.ServiceTicketId.Value != id)
+            .Select(t => t.ServiceTicketId!.Value)
+            .Distinct()
+            .ToList();
+        var otherActiveTicketSet = activeTicketIds.Count == 0
+            ? new HashSet<int>()
+            : (await context.ServiceTickets
+                .AsNoTracking()
+                .Where(t => t.ShopId == shopId && activeTicketIds.Contains(t.Id) && t.DeletedAt == null)
+                .Select(t => t.Id)
+                .ToListAsync(cancellationToken))
+                .ToHashSet();
+
+        foreach (var tx in txs)
+        {
+            if (tx.IsVoided)
+            {
+                return Results.BadRequest($"Transaction {tx.TransactionNumber} is voided and cannot be linked.");
+            }
+            if (!allowedTypes.Contains(tx.Type))
+            {
+                return Results.BadRequest($"Transaction {tx.TransactionNumber} ({tx.Type}) cannot be manually linked to a ticket.");
+            }
+            if (tx.ServiceTicketId.HasValue && otherActiveTicketSet.Contains(tx.ServiceTicketId.Value))
+            {
+                return Results.BadRequest($"Transaction {tx.TransactionNumber} is already linked to another active ticket.");
+            }
+            var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, tx.TransactionDate, cancellationToken);
+            if (closedError is not null)
+            {
+                return Results.BadRequest(closedError);
+            }
+        }
+
+        var linkedNumbers = new List<string>();
+        foreach (var tx in txs)
+        {
+            if (tx.ServiceTicketId == id) continue;
+            tx.ServiceTicketId = id;
+            linkedNumbers.Add(tx.TransactionNumber);
+        }
+
+        if (linkedNumbers.Count > 0)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            var summary = string.Join(", ", linkedNumbers);
+            await AddHistoryAsync(context, principal, shopId, id, TicketHistoryEventType.Updated, note: $"Linked transaction(s): {summary}", cancellationToken: cancellationToken);
+            await activityLogger.LogAsync(EntityType, id, "TicketTransactionsLinked", $"Linked transaction(s) to {ticket.TicketNumber}: {summary}", cancellationToken: cancellationToken);
+            foreach (var tx in txs.Where(t => linkedNumbers.Contains(t.TransactionNumber)))
+            {
+                await activityLogger.LogAsync("FinancialTransaction", tx.Id, "FinancialTransactionLinkedToTicket", $"Linked {tx.TransactionNumber} to ticket {ticket.TicketNumber}", cancellationToken: cancellationToken);
+            }
+        }
+
+        return await GetTicketTransactionsAsync(id, context, shopContext, cancellationToken);
+    }
+
+    private static async Task<IResult> UnlinkTransactionFromTicketAsync(
+        int id,
+        int transactionId,
+        AppDbContext context,
+        IShopContext shopContext,
+        IActivityLogger activityLogger,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
+        var ticket = await context.ServiceTickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == id && t.ShopId == shopId, cancellationToken);
+        if (ticket is null) return Results.NotFound();
+
+        var tx = await context.FinancialTransactions
+            .FirstOrDefaultAsync(t => t.Id == transactionId && t.ShopId == shopId && t.ServiceTicketId == id, cancellationToken);
+        if (tx is null) return Results.NotFound();
+
+        if (tx.PaymentRecordId.HasValue || tx.Type is FinancialTransactionType.TicketSale or FinancialTransactionType.TicketRefund)
+        {
+            return Results.BadRequest("Ticket payment transactions cannot be unlinked. Void the payment instead.");
+        }
+
+        var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, tx.TransactionDate, cancellationToken);
+        if (closedError is not null)
+        {
+            return Results.BadRequest(closedError);
+        }
+
+        tx.ServiceTicketId = null;
+        await context.SaveChangesAsync(cancellationToken);
+
+        await AddHistoryAsync(context, principal, shopId, id, TicketHistoryEventType.Updated, note: $"Unlinked transaction {tx.TransactionNumber} ({tx.Type}, {tx.Amount:0.##}).", cancellationToken: cancellationToken);
+        await activityLogger.LogAsync(EntityType, id, "TicketTransactionUnlinked", $"Unlinked transaction {tx.TransactionNumber} from {ticket.TicketNumber}", cancellationToken: cancellationToken);
+        await activityLogger.LogAsync("FinancialTransaction", tx.Id, "FinancialTransactionUnlinkedFromTicket", $"Unlinked {tx.TransactionNumber} from ticket {ticket.TicketNumber}", cancellationToken: cancellationToken);
+
+        return Results.NoContent();
+    }
+
+    private static async Task<bool> HasAnyPermissionAsync(
+        AppDbContext context,
+        ClaimsPrincipal principal,
+        int shopId,
+        IReadOnlyCollection<string> permissionCodes,
+        CancellationToken cancellationToken)
+    {
+        var raw = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
+        if (!int.TryParse(raw, out var userId)) return false;
+
+        return await context.ShopUsers
+            .AsNoTracking()
+            .Where(su => su.ShopId == shopId && su.UserId == userId && su.Status == ShopUserStatus.Active)
+            .SelectMany(su => su.Roles)
+            .SelectMany(sur => sur.Role.RolePermissions)
+            .AnyAsync(rp => permissionCodes.Contains(rp.Permission.Code), cancellationToken);
+    }
+
+    private static async Task<IResult> DeleteTicketAsync(
+        int id,
+        [FromQuery] string? linkedTransactionMode,
+        [FromQuery] string? voidReason,
+        AppDbContext context,
+        IShopContext shopContext,
+        IActivityLogger activityLogger,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
     {
         var shopId = await shopContext.GetCurrentShopIdAsync(cancellationToken);
         var ticket = await context.ServiceTickets.FirstOrDefaultAsync(item => item.Id == id && item.ShopId == shopId && item.DeletedAt == null, cancellationToken);
         if (ticket is null) return Results.NotFound();
 
+        var activePayments = await context.PaymentRecords
+            .Where(r => r.ShopId == shopId && r.ServiceTicketId == id && !r.IsVoided && r.EntryType != PaymentEntryType.BillingUpdate)
+            .ToListAsync(cancellationToken);
+
+        var activeTransactions = await context.FinancialTransactions
+            .Include(t => t.Items)
+            .Include(t => t.Pocket)
+            .Where(t => t.ShopId == shopId && t.ServiceTicketId == id && !t.IsVoided)
+            .ToListAsync(cancellationToken);
+
+        var now = DateTimeOffset.UtcNow;
+        var actorUserId = GetUserId(principal);
+
+        if (activePayments.Count == 0 && activeTransactions.Count == 0)
+        {
+            await InventoryEndpoints.ReleaseOpenReservationsForTicketAsync(context, activityLogger, shopId, ticket.Id, cancellationToken);
+            ticket.DeletedAt = now;
+            await context.SaveChangesAsync(cancellationToken);
+            await AddHistoryAsync(context, principal, shopId, id, TicketHistoryEventType.Updated, note: "Ticket deleted.", cancellationToken: cancellationToken);
+            await activityLogger.LogAsync(EntityType, id, "TicketDeleted", $"Ticket deleted: {ticket.TicketNumber}", cancellationToken: cancellationToken);
+            return Results.NoContent();
+        }
+
+        var mode = linkedTransactionMode?.Trim().ToLowerInvariant();
+        if (mode is not ("void_all" or "void_payments_unlink_manual"))
+        {
+            return Results.Conflict(new
+            {
+                message = "This ticket has active linked transactions. Confirm how to handle them before deleting.",
+                requiresLinkedTransactionVerification = true,
+                activeTransactionCount = activeTransactions.Count,
+                activePaymentCount = activePayments.Count
+            });
+        }
+
+        var paymentTxs = activeTransactions
+            .Where(t => t.PaymentRecordId.HasValue || t.Type is FinancialTransactionType.TicketSale or FinancialTransactionType.TicketRefund)
+            .ToList();
+        var manualTxs = activeTransactions
+            .Where(t => !(t.PaymentRecordId.HasValue || t.Type is FinancialTransactionType.TicketSale or FinancialTransactionType.TicketRefund))
+            .ToList();
+
+        var willVoidPayments = activePayments.Count > 0 || paymentTxs.Count > 0;
+        var willVoidManual = mode == "void_all" && manualTxs.Count > 0;
+
+        if (willVoidManual)
+        {
+            var canManageTransactions = await HasAnyPermissionAsync(
+                context, principal, shopId, [ApplicationPermissions.TransactionsManage], cancellationToken);
+            if (!canManageTransactions)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    detail: "You need Transactions Manage permission to void manually linked transactions.");
+            }
+        }
+
+        var trimmedReason = TrimOrNull(voidReason);
+        if (willVoidPayments || willVoidManual)
+        {
+            if (trimmedReason is null)
+            {
+                return Validation(("voidReason", "Void reason is required when voiding linked transactions."));
+            }
+            if (trimmedReason.Length > 500)
+            {
+                return Validation(("voidReason", "Void reason must be 500 characters or fewer."));
+            }
+        }
+
+        foreach (var payment in activePayments)
+        {
+            var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, payment.RecordedAt, cancellationToken);
+            if (closedError is not null) return Results.BadRequest(closedError);
+        }
+
+        foreach (var tx in paymentTxs)
+        {
+            var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, tx.TransactionDate, cancellationToken);
+            if (closedError is not null) return Results.BadRequest(closedError);
+            if (tx.DistributionRunId.HasValue)
+            {
+                return Results.BadRequest($"Transaction {tx.TransactionNumber} belongs to a profit distribution run and cannot be voided directly.");
+            }
+        }
+
+        if (willVoidManual)
+        {
+            foreach (var tx in manualTxs)
+            {
+                var closedError = await TransactionLedgerService.CheckMonthClosedErrorAsync(context, shopId, tx.TransactionDate, cancellationToken);
+                if (closedError is not null) return Results.BadRequest(closedError);
+                if (tx.DistributionRunId.HasValue)
+                {
+                    return Results.BadRequest($"Transaction {tx.TransactionNumber} belongs to a profit distribution run and cannot be voided directly.");
+                }
+            }
+        }
+
+        await using var dbTx = await context.Database.BeginTransactionAsync(cancellationToken);
+
         await InventoryEndpoints.ReleaseOpenReservationsForTicketAsync(context, activityLogger, shopId, ticket.Id, cancellationToken);
-        ticket.DeletedAt = DateTimeOffset.UtcNow;
+
+        var voidedNumbers = new List<string>();
+        var unlinkedNumbers = new List<string>();
+
+        if (willVoidPayments)
+        {
+            foreach (var payment in activePayments)
+            {
+                payment.IsVoided = true;
+                payment.VoidedAt = now;
+                payment.VoidedByUserId = actorUserId;
+                payment.VoidReason = trimmedReason;
+            }
+
+            foreach (var tx in paymentTxs)
+            {
+                tx.IsVoided = true;
+                tx.VoidedAt = now;
+                tx.VoidedByUserId = actorUserId;
+                tx.VoidReason = trimmedReason;
+                voidedNumbers.Add(tx.TransactionNumber);
+            }
+
+            ticket.AmountPaid = 0m;
+            if (ticket.PaymentStatus != PaymentStatus.Waived)
+            {
+                ticket.PaymentStatus = PaymentStatus.Unpaid;
+            }
+        }
+
+        foreach (var tx in manualTxs)
+        {
+            if (mode == "void_all")
+            {
+                var voidError = await TransactionLedgerService.VoidNonTicketPaymentTransactionCoreAsync(
+                    context, shopId, tx, actorUserId, trimmedReason!, now, cancellationToken);
+                if (voidError is not null)
+                {
+                    return Results.BadRequest(voidError);
+                }
+                voidedNumbers.Add(tx.TransactionNumber);
+            }
+            else
+            {
+                tx.ServiceTicketId = null;
+                unlinkedNumbers.Add(tx.TransactionNumber);
+            }
+        }
+
+        ticket.DeletedAt = now;
         await context.SaveChangesAsync(cancellationToken);
-        await AddHistoryAsync(context, principal, shopId, id, TicketHistoryEventType.Updated, note: "Ticket deleted.", cancellationToken: cancellationToken);
-        await activityLogger.LogAsync(EntityType, id, "TicketDeleted", $"Ticket deleted: {ticket.TicketNumber}", cancellationToken: cancellationToken);
+
+        foreach (var tx in paymentTxs)
+        {
+            await activityLogger.LogAsync(
+                "FinancialTransaction",
+                tx.Id,
+                "FinancialTransactionVoided",
+                $"Voided ticket payment transaction {tx.TransactionNumber} due to ticket {ticket.TicketNumber} deletion",
+                trimmedReason,
+                cancellationToken: cancellationToken);
+        }
+
+        foreach (var tx in manualTxs)
+        {
+            if (mode == "void_all")
+            {
+                await activityLogger.LogAsync(
+                    "FinancialTransaction",
+                    tx.Id,
+                    "FinancialTransactionVoided",
+                    $"Voided linked transaction {tx.TransactionNumber} due to ticket {ticket.TicketNumber} deletion",
+                    trimmedReason,
+                    cancellationToken: cancellationToken);
+            }
+            else
+            {
+                await activityLogger.LogAsync(
+                    "FinancialTransaction",
+                    tx.Id,
+                    "FinancialTransactionUnlinkedFromTicket",
+                    $"Unlinked {tx.TransactionNumber} from deleted ticket {ticket.TicketNumber}",
+                    cancellationToken: cancellationToken);
+            }
+        }
+
+        var noteParts = new List<string> { "Ticket deleted." };
+        if (voidedNumbers.Count > 0) noteParts.Add($"Voided: {string.Join(", ", voidedNumbers)}.");
+        if (unlinkedNumbers.Count > 0) noteParts.Add($"Unlinked: {string.Join(", ", unlinkedNumbers)}.");
+        var historyNote = string.Join(" ", noteParts);
+
+        await AddHistoryAsync(context, principal, shopId, id, TicketHistoryEventType.Updated, reason: trimmedReason, note: historyNote, cancellationToken: cancellationToken);
+        await activityLogger.LogAsync(EntityType, id, "TicketDeleted", $"Ticket deleted: {ticket.TicketNumber}", historyNote, cancellationToken: cancellationToken);
+
+        await dbTx.CommitAsync(cancellationToken);
         return Results.NoContent();
     }
 
@@ -3392,6 +4002,16 @@ public static class ServiceTicketEndpoints
         if (ticket is null) return Results.NotFound();
 
         var showPhotos = await IsSettingEnabledAsync(context, ticket.ShopId, ShopProfileSettingKeys.ShowPhotoEvidenceOnPublicTracking, cancellationToken);
+        var shopSettings = await GetShopProfileSettings.ReadSettingsByShopIdAsync(context, ticket.ShopId, cancellationToken);
+        var showPhoneSetting = await context.AppSettings
+            .AsNoTracking()
+            .Where(s => s.ShopId == ticket.ShopId && s.Key == PrintTemplateSettingKeys.ShowPhoneNumber)
+            .OrderByDescending(s => s.UpdatedAt ?? s.CreatedAt)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+        var showPhoneNumber = showPhoneSetting is null
+            ? bool.Parse(PrintTemplateSettingKeys.Defaults[PrintTemplateSettingKeys.ShowPhoneNumber])
+            : bool.TryParse(showPhoneSetting, out var parsedShowPhone) && parsedShowPhone;
 
         var publicPhotoCount = showPhotos
             ? await context.ServiceTicketAttachments.AsNoTracking()
@@ -3475,6 +4095,12 @@ public static class ServiceTicketEndpoints
         {
             ticket.ShopName,
             ticket.ShopLogoUrl,
+            ShopPhoneNumber = shopSettings.PhoneNumber,
+            ShopWhatsAppNumber = shopSettings.WhatsAppNumber,
+            ShowPhoneNumber = showPhoneNumber,
+            MaskPhoneCountryCode = shopSettings.MaskPhoneCountryCode,
+            MaskWhatsAppCountryCode = shopSettings.MaskWhatsAppCountryCode,
+            CountryCode = shopSettings.CountryCode,
             ticket.OperatingMode,
             Terminology = IndustryBlueprintCatalog.DeserializeTerminology(ticket.TerminologyConfig, ticket.IndustryBlueprintKey),
             ticket.TicketNumber,
@@ -3533,9 +4159,19 @@ public static class ServiceTicketEndpoints
         if (ticket is null) return Results.NotFound();
 
         var showPhotos = await IsSettingEnabledAsync(context, ticket.ShopId, ShopProfileSettingKeys.ShowPhotoEvidenceOnPublicTracking, cancellationToken);
+        var shopSettings = await GetShopProfileSettings.ReadSettingsByShopIdAsync(context, ticket.ShopId, cancellationToken);
+        var showPhoneSetting = await context.AppSettings
+            .AsNoTracking()
+            .Where(s => s.ShopId == ticket.ShopId && s.Key == PrintTemplateSettingKeys.ShowPhoneNumber)
+            .OrderByDescending(s => s.UpdatedAt ?? s.CreatedAt)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+        var showPhoneNumber = showPhoneSetting is null
+            ? bool.Parse(PrintTemplateSettingKeys.Defaults[PrintTemplateSettingKeys.ShowPhoneNumber])
+            : bool.TryParse(showPhoneSetting, out var parsedShowPhone) && parsedShowPhone;
         if (!showPhotos) return Results.NotFound();
 
-        var phoneRaw = !string.IsNullOrWhiteSpace(ticket.CustomerPhoneSnapshot) ? ticket.CustomerPhoneSnapshot : ticket.CustomerPhone;
+        var phoneRaw = !string.IsNullOrWhiteSpace(ticket.CustomerPhone) ? ticket.CustomerPhone : ticket.CustomerPhoneSnapshot;
         var phoneDigits = new string((phoneRaw ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
         if (phoneDigits.Length < 4)
         {
@@ -3631,6 +4267,8 @@ public static class ServiceTicketEndpoints
             var term = search.Trim();
             query = query.Where(ticket =>
                 ticket.TicketNumber.Contains(term) ||
+                (ticket.Customer != null && ticket.Customer.FullName.Contains(term)) ||
+                (ticket.Customer != null && ticket.Customer.PhoneNumber.Contains(term)) ||
                 ticket.CustomerNameSnapshot.Contains(term) ||
                 ticket.CustomerPhoneSnapshot.Contains(term) ||
                 ticket.DeviceSnapshot.Contains(term) ||

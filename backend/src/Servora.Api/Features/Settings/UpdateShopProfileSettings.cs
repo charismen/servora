@@ -55,7 +55,9 @@ public static class UpdateShopProfileSettings
         string? TaxRegistrationNumber = null,
         string? DefaultTaxCalculationMode = null,
         int? DefaultSalesTaxRateId = null,
-        int? DefaultPurchaseTaxRateId = null);
+        int? DefaultPurchaseTaxRateId = null,
+        bool? MaskPhoneCountryCode = null,
+        bool? MaskWhatsAppCountryCode = null);
 
     public sealed class Validator : AbstractValidator<Request>
     {
@@ -182,7 +184,9 @@ public static class UpdateShopProfileSettings
                 [ShopProfileSettingKeys.OperationalRequiredWorkingDaysPerWeek] = daysPerWeek.ToString(),
                 [ShopProfileSettingKeys.OperationalRequiredWorkingDaysPerMonth] = daysPerMonth.ToString(),
                 [ShopProfileSettingKeys.OperationalDefaultBreakMinutes] = defaultBreak.ToString(),
-                [ShopProfileSettingKeys.OperationalTimeZone] = timeZoneId
+                [ShopProfileSettingKeys.OperationalTimeZone] = timeZoneId,
+                [ShopProfileSettingKeys.MaskPhoneCountryCode] = (request.MaskPhoneCountryCode ?? false).ToString().ToLowerInvariant(),
+                [ShopProfileSettingKeys.MaskWhatsAppCountryCode] = (request.MaskWhatsAppCountryCode ?? false).ToString().ToLowerInvariant()
             };
 
             if (request.TaxEnabled.HasValue)

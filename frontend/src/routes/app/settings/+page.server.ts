@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { resolveSupportedImageMime } from '$lib/media';
 import { serverApiRequest, ServerApiError } from '$lib/server/api';
 import { createTranslator } from '$lib/i18n';
-import { sanitizePhoneNumber } from '$lib/utils/phone';
+import { getCountryPhoneRule, sanitizePhoneNumber } from '$lib/utils/phone';
 import type { ShopProfileSettings } from '$lib/types/settings';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -25,9 +25,10 @@ export const actions: Actions = {
 			const token = cookies.get('servora_session');
 			const form = await request.formData();
 			const existing = await serverApiRequest<ShopProfileSettings>(fetch, '/settings/shop-profile', { token }).catch(() => null);
+			const defaultDial = `+${getCountryPhoneRule(existing?.countryCode).dialCode}`;
 			payload = {
 				...(existing ?? {}),
-				...readSettingsForm(form),
+				...readSettingsForm(form, defaultDial),
 				countryCode: existing?.countryCode ?? 'ID',
 				taxEnabled: existing?.taxEnabled ?? false,
 				taxLabel: existing?.taxLabel ?? 'PPN',
@@ -81,11 +82,11 @@ export const actions: Actions = {
 	}
 };
 
-function readSettingsForm(form: FormData): ShopProfileSettings {
+function readSettingsForm(form: FormData, defaultCountryCode = '+62'): ShopProfileSettings {
 	return {
 		shopName: String(form.get('shopName') ?? ''),
-		phoneNumber: sanitizePhoneNumber(String(form.get('phoneNumber') ?? '')),
-		whatsAppNumber: sanitizePhoneNumber(String(form.get('whatsAppNumber') ?? '')),
+		phoneNumber: sanitizePhoneNumber(String(form.get('phoneNumber') ?? ''), defaultCountryCode),
+		whatsAppNumber: sanitizePhoneNumber(String(form.get('whatsAppNumber') ?? ''), defaultCountryCode),
 		email: String(form.get('email') ?? ''),
 		address: String(form.get('address') ?? ''),
 		ticketPrefix: String(form.get('ticketPrefix') ?? ''),
@@ -111,7 +112,9 @@ function readSettingsForm(form: FormData): ShopProfileSettings {
 		operationalDefaultBreakMinutes: numberValue(form, 'operationalDefaultBreakMinutes', 60),
 		operationalTimeZone: String(form.get('operationalTimeZone') ?? '').trim() || undefined,
 		logoUrl: String(form.get('logoUrl') ?? '') || null,
-		updatedAt: String(form.get('updatedAt') ?? '') || null
+		updatedAt: String(form.get('updatedAt') ?? '') || null,
+		maskPhoneCountryCode: form.get('maskPhoneCountryCode') === 'on',
+		maskWhatsAppCountryCode: form.get('maskWhatsAppCountryCode') === 'on'
 	};
 }
 

@@ -139,4 +139,26 @@ public class ShopProfileSettingsTests : IClassFixture<IntegrationTestWebAppFacto
         var restored = await reset.Content.ReadFromJsonAsync<ShopProfileSettings>();
         restored!.InventoryDefaultTaxMode.Should().Be("Percentage");
     }
+
+    [Fact]
+    public async Task UpdateShopProfileSettings_WithPhoneMasking_ShouldPersist()
+    {
+        var current = await _client.GetFromJsonAsync<ShopProfileSettings>("/api/v1/settings/shop-profile");
+        current.Should().NotBeNull();
+
+        var updateResponse = await _client.PutAsJsonAsync("/api/v1/settings/shop-profile", current! with
+        {
+            MaskPhoneCountryCode = true,
+            MaskWhatsAppCountryCode = true
+        });
+        updateResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var updated = await updateResponse.Content.ReadFromJsonAsync<ShopProfileSettings>();
+        updated!.MaskPhoneCountryCode.Should().BeTrue();
+        updated.MaskWhatsAppCountryCode.Should().BeTrue();
+
+        var verify = await _client.GetFromJsonAsync<ShopProfileSettings>("/api/v1/settings/shop-profile");
+        verify!.MaskPhoneCountryCode.Should().BeTrue();
+        verify.MaskWhatsAppCountryCode.Should().BeTrue();
+    }
 }

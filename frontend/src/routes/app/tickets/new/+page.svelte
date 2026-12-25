@@ -549,6 +549,7 @@
 		bind:this={createTicketFormEl}
 		method="POST"
 		enctype="multipart/form-data"
+		autocomplete="off"
 		class="space-y-lg !overflow-visible relative z-20"
 		onsubmit={handleCreateTicketSubmit}
 	>
@@ -1181,6 +1182,13 @@
 					<input
 						type="text"
 						name="photoNotes"
+						autocomplete="off"
+						autocorrect="off"
+						autocapitalize="off"
+						data-1p-ignore="true"
+						data-lpignore="true"
+						data-bwignore="true"
+						data-form-type="other"
 						class="w-full border border-stone rounded-input px-3.5 py-2 text-body-sm bg-white focus:outline-none focus:border-ink focus:ring-1 focus:ring-ink/10 transition-colors"
 						placeholder={t('tickets.create.photoNotesPlaceholder')}
 					/>
@@ -1227,13 +1235,20 @@
 					<div class="space-y-1.5 max-w-md">
 						<span class="text-label-caps font-label-caps text-secondary uppercase">{t('tickets.security.passcodeLabel')}</span>
 						<div class="relative flex items-center">
+							<input type="hidden" name="securityPasscode" value={securityPasscode} />
 							<input
-								type={showPasscode ? 'text' : 'password'}
-								name="securityPasscode"
+								type="text"
 								maxlength="200"
-								autocomplete="new-password"
+								autocomplete="off"
+								autocorrect="off"
+								autocapitalize="off"
+								spellcheck="false"
+								data-1p-ignore="true"
+								data-lpignore="true"
+								data-bwignore="true"
+								data-form-type="other"
 								bind:value={securityPasscode}
-								class="w-full border border-stone rounded-input px-3.5 py-2.5 text-body-sm bg-white pr-20 focus:outline-none focus:border-ink focus:ring-1 focus:ring-ink/10 transition-colors"
+								class="w-full border border-stone rounded-input px-3.5 py-2.5 text-body-sm bg-white pr-20 focus:outline-none focus:border-ink focus:ring-1 focus:ring-ink/10 transition-colors font-mono {showPasscode ? '' : 'passcode-masked'}"
 								placeholder={t('tickets.security.passcodePlaceholder')}
 							/>
 							<button
@@ -1592,3 +1607,9 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	.passcode-masked {
+		-webkit-text-security: disc;
+	}
+</style>

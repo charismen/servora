@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { serverApiRequest, ServerApiError } from '$lib/server/api';
 import { createTranslator } from '$lib/i18n';
-import type { PrintTemplateSettings, ShopProfileSettings } from '$lib/types/settings';
+import { normalizeReceiptPaperFormat, type PrintTemplateSettings, type ShopProfileSettings } from '$lib/types/settings';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, cookies, fetch }) => {
@@ -28,7 +28,7 @@ export const actions: Actions = {
 			showPhoneNumber: form.get('showPhoneNumber') === 'on',
 			showPaymentSummary: form.get('showPaymentSummary') === 'on',
 			showPaymentQrCode: form.get('showPaymentQrCode') === 'on',
-			defaultPaperFormat: String(form.get('defaultPaperFormat') ?? 'Thermal80mm'),
+			defaultPaperFormat: normalizeReceiptPaperFormat(String(form.get('defaultPaperFormat') ?? 'a4_half')),
 			showTaxBreakdown: form.get('showTaxBreakdown') === 'on',
 			showTaxRegistrationNumber: form.get('showTaxRegistrationNumber') === 'on'
 		};

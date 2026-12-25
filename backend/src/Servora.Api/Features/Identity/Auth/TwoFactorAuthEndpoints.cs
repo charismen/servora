@@ -28,13 +28,13 @@ public static class TwoFactorAuthEndpoints
             .WithName("VerifyLoginTwoFactor")
             .WithOpenApi()
             .AllowAnonymous()
-            .RequireRateLimiting("PublicTrackingVerify");
+            .RequireRateLimiting("AuthLogin");
 
         app.MapPost("/auth/login/resend-2fa-otp", ResendLogin2FaOtpAsync)
             .WithName("ResendLoginTwoFactorOtp")
             .WithOpenApi()
             .AllowAnonymous()
-            .RequireRateLimiting("PublicTrackingVerify");
+            .RequireRateLimiting("AuthLogin");
 
         // Self-service 2FA management (authenticated)
         app.MapGet("/auth/2fa/status", GetStatusAsync)

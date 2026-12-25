@@ -147,6 +147,7 @@ export interface FinancialTransactionListItem {
 	taxCalculationMode?: TaxCalculationMode | string;
 	taxAmount?: number;
 	netAmount?: number;
+	serviceTicketIsDeleted?: boolean;
 }
 
 export interface FinancialTransactionDetail {
@@ -199,6 +200,7 @@ export interface FinancialTransactionDetail {
 	taxCalculationMode?: TaxCalculationMode | string;
 	taxAmount?: number;
 	netAmount?: number;
+	serviceTicketIsDeleted?: boolean;
 }
 
 export interface FinancialTransactionPage {
@@ -259,6 +261,8 @@ export interface SaleReceipt {
 	countryCode?: string;
 	showTaxBreakdown?: boolean;
 	showTaxRegistrationNumber?: boolean;
+	maskPhoneCountryCode?: boolean;
+	maskWhatsAppCountryCode?: boolean;
 }
 
 export interface PocketMonthlyReconciliationRow {

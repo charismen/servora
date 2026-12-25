@@ -1,8 +1,82 @@
 /**
  * Utility functions for sanitizing and formatting phone/WhatsApp numbers.
- * Removes spaces, dashes, parentheses, and dots pasted from external apps/contacts.
- * Automatically converts leading domestic '0' (or raw '8...') to international country code (default +62).
+ * Supports multi-country dial/trunk prefix rules (defaulting to Indonesia 'ID').
  */
+
+export type CountryPhoneRule = {
+	dialCode: string;
+	trunkPrefix: string;
+};
+
+const COUNTRY_PHONE_RULES: Record<string, CountryPhoneRule> = {
+	// ASEAN
+	ID: { dialCode: '62', trunkPrefix: '0' },
+	MY: { dialCode: '60', trunkPrefix: '0' },
+	TH: { dialCode: '66', trunkPrefix: '0' },
+	PH: { dialCode: '63', trunkPrefix: '0' },
+	VN: { dialCode: '84', trunkPrefix: '0' },
+	KH: { dialCode: '855', trunkPrefix: '0' },
+	LA: { dialCode: '856', trunkPrefix: '0' },
+	MM: { dialCode: '95', trunkPrefix: '0' },
+	SG: { dialCode: '65', trunkPrefix: '' },
+	BN: { dialCode: '673', trunkPrefix: '' },
+	// Global
+	US: { dialCode: '1', trunkPrefix: '' },
+	CA: { dialCode: '1', trunkPrefix: '' },
+	GB: { dialCode: '44', trunkPrefix: '0' },
+	AU: { dialCode: '61', trunkPrefix: '0' },
+	NZ: { dialCode: '64', trunkPrefix: '0' },
+	JP: { dialCode: '81', trunkPrefix: '0' },
+	KR: { dialCode: '82', trunkPrefix: '0' },
+	CN: { dialCode: '86', trunkPrefix: '' },
+	HK: { dialCode: '852', trunkPrefix: '' },
+	TW: { dialCode: '886', trunkPrefix: '0' },
+	IN: { dialCode: '91', trunkPrefix: '0' },
+	DE: { dialCode: '49', trunkPrefix: '0' },
+	FR: { dialCode: '33', trunkPrefix: '0' },
+	NL: { dialCode: '31', trunkPrefix: '0' },
+	AE: { dialCode: '971', trunkPrefix: '0' },
+	SA: { dialCode: '966', trunkPrefix: '0' }
+};
+
+export function getCountryPhoneRule(countryCode?: string | null): CountryPhoneRule {
+	const key = (countryCode ?? 'ID').trim().toUpperCase();
+	return COUNTRY_PHONE_RULES[key] ?? COUNTRY_PHONE_RULES.ID;
+}
+
+export function formatDisplayPhoneNumber(
+	val: string | null | undefined,
+	maskCountryCode = false,
+	countryCode?: string | null
+): string {
+	if (!val) return '';
+	const trimmed = val.trim();
+	if (!trimmed || !maskCountryCode) return trimmed;
+
+	const { dialCode, trunkPrefix } = getCountryPhoneRule(countryCode);
+	const pattern = new RegExp(`^\\+?${dialCode}[\\s\\-]*([0-9].*)$`);
+	const match = pattern.exec(trimmed);
+	if (!match) return trimmed;
+
+	const rest = match[1].trim();
+	if (!rest) return trimmed;
+	if (!trunkPrefix) return rest;
+	return rest.startsWith(trunkPrefix) ? rest : `${trunkPrefix}${rest}`;
+}
+
+export function toWhatsAppDigits(
+	val: string | null | undefined,
+	countryCode?: string | null
+): string {
+	const digits = (val ?? '').replace(/\D/g, '');
+	if (!digits) return '';
+
+	const { dialCode, trunkPrefix } = getCountryPhoneRule(countryCode);
+	if (trunkPrefix && digits.startsWith(trunkPrefix)) {
+		return `${dialCode}${digits.slice(trunkPrefix.length)}`;
+	}
+	return digits;
+}
 
 export function sanitizePhoneNumber(val: string | null | undefined, defaultCountryCode = '+62'): string {
 	if (!val) return '';

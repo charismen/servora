@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { dev } from '$app/environment';
 import { createTranslator } from '$lib/i18n';
-import { serverApiRequest, ServerApiError } from '$lib/server/api';
+import { resolveClientIp, serverApiRequest, ServerApiError } from '$lib/server/api';
 import type { LoginApiResponse, LoginResponse } from '$lib/types/auth';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -59,17 +59,19 @@ export const load: PageServerLoad = async ({ cookies, url, fetch }) => {
 };
 
 export const actions: Actions = {
-	login: async ({ request, cookies, fetch, url, locals }) => {
+	login: async ({ request, cookies, fetch, url, locals, getClientAddress }) => {
 		const t = createTranslator(locals.locale);
 		const form = await request.formData();
 		const email = String(form.get('email') ?? '').trim();
 		const password = String(form.get('password') ?? '').trim();
 		const redirectTo = safeRedirectPath(String(form.get('redirectTo') ?? url.searchParams.get('redirectTo') ?? '/app'));
+		const clientIp = resolveClientIp({ request, getClientAddress });
 
 		try {
 			const result = await serverApiRequest<LoginApiResponse>(fetch, '/auth/login', {
 				method: 'POST',
-				body: { email, password }
+				body: { email, password },
+				clientIp
 			});
 
 			if ('requiresTwoFactor' in result && result.requiresTwoFactor) {
@@ -95,10 +97,31 @@ export const actions: Actions = {
 			throw redirect(303, redirectTo);
 		} catch (error) {
 			if (error instanceof ServerApiError) {
-				return fail(error.status === 401 ? 401 : 400, {
+				if (error.status === 401) {
+					return fail(401, {
+						email,
+						redirectTo,
+						message: t('auth.invalid')
+					});
+				}
+				if (error.status === 429) {
+					return fail(429, {
+						email,
+						redirectTo,
+						message: t('auth.tooManyAttempts')
+					});
+				}
+				if (error.status >= 500) {
+					return fail(error.status, {
+						email,
+						redirectTo,
+						message: t('common.serverUnavailable')
+					});
+				}
+				return fail(400, {
 					email,
 					redirectTo,
-					message: error.status === 401 ? t('auth.invalid') : error.message
+					message: error.message || t('common.error')
 				});
 			}
 
@@ -106,7 +129,8 @@ export const actions: Actions = {
 		}
 	},
 
-	verify2fa: async ({ request, cookies, fetch, url }) => {
+	verify2fa: async ({ request, cookies, fetch, url, locals, getClientAddress }) => {
+		const t = createTranslator(locals.locale);
 		const form = await request.formData();
 		const challengeToken = String(form.get('challengeToken') ?? '').trim();
 		const code = String(form.get('code') ?? '').trim();
@@ -115,11 +139,13 @@ export const actions: Actions = {
 		const maskedEmail = String(form.get('maskedEmail') ?? '') || null;
 		const email = String(form.get('email') ?? '').trim();
 		const redirectTo = safeRedirectPath(String(form.get('redirectTo') ?? '/app'));
+		const clientIp = resolveClientIp({ request, getClientAddress });
 
 		try {
 			const result = await serverApiRequest<LoginResponse>(fetch, '/auth/login/verify-2fa', {
 				method: 'POST',
-				body: { challengeToken, code, useRecoveryCode }
+				body: { challengeToken, code, useRecoveryCode },
+				clientIp
 			});
 
 			cookies.set('servora_session', result.accessToken, {
@@ -141,20 +167,22 @@ export const actions: Actions = {
 					email,
 					redirectTo,
 					useRecoveryCode,
-					message: error.message
+					message: error.status === 429 ? t('auth.tooManyAttempts') : error.message
 				});
 			}
 			throw error;
 		}
 	},
 
-	resend2fa: async ({ request, fetch }) => {
+	resend2fa: async ({ request, fetch, locals, getClientAddress }) => {
+		const t = createTranslator(locals.locale);
 		const form = await request.formData();
 		const challengeToken = String(form.get('challengeToken') ?? '').trim();
 		const method = String(form.get('method') ?? 'EmailOtp');
 		const maskedEmail = String(form.get('maskedEmail') ?? '') || null;
 		const email = String(form.get('email') ?? '').trim();
 		const redirectTo = safeRedirectPath(String(form.get('redirectTo') ?? '/app'));
+		const clientIp = resolveClientIp({ request, getClientAddress });
 
 		try {
 			const res = await serverApiRequest<{ challengeToken: string; maskedEmail?: string | null }>(
@@ -162,7 +190,8 @@ export const actions: Actions = {
 				'/auth/login/resend-2fa-otp',
 				{
 					method: 'POST',
-					body: { challengeToken }
+					body: { challengeToken },
+					clientIp
 				}
 			);
 			return {
@@ -183,7 +212,7 @@ export const actions: Actions = {
 					maskedEmail,
 					email,
 					redirectTo,
-					message: error.message
+					message: error.status === 429 ? t('auth.tooManyAttempts') : error.message
 				});
 			}
 			throw error;

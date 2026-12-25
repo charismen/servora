@@ -167,6 +167,9 @@
 	let detailLoading = $state(false);
 	let detailTx = $state<FinancialTransactionDetail | null>(null);
 	let voidModalTxId = $state<number | null>(null);
+	let voidModalIsTicketPayment = $state(false);
+	let voidModalTicketNumber = $state<string | null>(null);
+	let voidConfirmTicketSync = $state(false);
 	let voidReason = $state('');
 
 	async function openDetail(id: number) {
@@ -861,9 +864,16 @@
 										</td>
 										<td class="px-3 py-2.5 text-ink">{tx.pocketName}</td>
 										<td class="px-3 py-2.5">
-											<div class="text-ink">{tx.counterpartyName || tx.customerName || tx.costCategoryName || '—'}</div>
+											<div class="text-ink">{tx.customerName || tx.counterpartyName || tx.costCategoryName || '—'}</div>
 											{#if tx.serviceTicketNumber}
-												<a href="/app/tickets/{tx.serviceTicketId}" class="text-[11px] font-mono text-claytile hover:underline">{tx.serviceTicketNumber}</a>
+												<div class="inline-flex items-center gap-1.5 flex-wrap">
+													{#if tx.serviceTicketIsDeleted}
+														<span class="text-[11px] font-mono text-secondary line-through">{tx.serviceTicketNumber}</span>
+														<span class="rounded bg-rose-50 border border-rose-200 px-1 py-0 text-[9px] font-bold uppercase text-rose-700">{t('finance.badges.deletedTicket')}</span>
+													{:else}
+														<a href="/app/tickets/{tx.serviceTicketId}" class="text-[11px] font-mono text-claytile hover:underline">{tx.serviceTicketNumber}</a>
+													{/if}
+												</div>
 											{:else if tx.referenceNumber}
 												<span class="text-[11px] font-mono text-secondary">{tx.referenceNumber}</span>
 											{/if}
@@ -891,7 +901,17 @@
 													</a>
 												{/if}
 												{#if !tx.isVoided && canManage}
-													<button type="button" onclick={() => { voidModalTxId = tx.id; voidReason = ''; }} class="text-caption font-medium text-error hover:underline cursor-pointer">
+													<button
+														type="button"
+														onclick={() => {
+															voidModalTxId = tx.id;
+															voidModalIsTicketPayment = tx.type === 'TicketSale' || tx.type === 'TicketRefund';
+															voidModalTicketNumber = tx.serviceTicketNumber ?? null;
+															voidConfirmTicketSync = false;
+															voidReason = '';
+														}}
+														class="text-caption font-medium text-error hover:underline cursor-pointer"
+													>
 														{t('finance.actions.voidTx')}
 													</button>
 												{/if}
@@ -1971,12 +1991,29 @@
 					</button>
 				</div>
 				<div class="p-6 space-y-3">
+					{#if voidModalIsTicketPayment}
+						<div class="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900 space-y-2">
+							<p class="m-0 font-medium leading-relaxed">
+								{t('finance.modals.voidTicketSyncWarning').replace('{ticketNumber}', voidModalTicketNumber ?? '')}
+							</p>
+							<label class="flex items-start gap-2 cursor-pointer select-none">
+								<input
+									type="checkbox"
+									name="confirmTicketSync"
+									bind:checked={voidConfirmTicketSync}
+									required
+									class="mt-0.5 rounded border-amber-400 accent-ink"
+								/>
+								<span class="font-semibold">{t('finance.modals.voidTicketSyncConfirm')}</span>
+							</label>
+						</div>
+					{/if}
 					<label for="void-tx-reason" class="font-label-caps text-secondary text-[11px] font-bold uppercase tracking-wider block leading-4">{t('finance.modals.voidReason')} *</label>
 					<input id="void-tx-reason" name="reason" bind:value={voidReason} required class="w-full h-10 rounded-input border border-stone bg-white px-3 text-body-sm text-ink focus:border-ink focus:ring-2 focus:ring-focus-blue/25 focus:outline-none" />
 				</div>
 				<div class="px-6 py-4 border-t border-stone bg-surface-container-low/50 flex justify-end gap-2.5">
 					<button type="button" disabled={submitting} onclick={() => (voidModalTxId = null)} class="h-10 px-4 rounded-button border border-stone bg-white text-ink hover:bg-ash text-body-sm font-medium cursor-pointer">{t('common.cancel')}</button>
-					<button type="submit" disabled={submitting} class="h-10 px-4 rounded-button bg-error text-white hover:bg-error/90 text-body-sm font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
+					<button type="submit" disabled={submitting || (voidModalIsTicketPayment && !voidConfirmTicketSync)} class="h-10 px-4 rounded-button bg-error text-white hover:bg-error/90 text-body-sm font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
 						{#if submitting}<span class="material-symbols-outlined text-[16px] animate-spin" aria-hidden="true">progress_activity</span>{/if}
 						<span>{t('finance.actions.voidTx')}</span>
 					</button>

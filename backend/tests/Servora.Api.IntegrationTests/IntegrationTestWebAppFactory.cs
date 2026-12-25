@@ -13,8 +13,7 @@ namespace Servora.Api.IntegrationTests;
 
 public class IntegrationTestWebAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly MySqlContainer _mySqlContainer = new MySqlBuilder()
-        .WithImage("mysql:8.0")
+    private readonly MySqlContainer _mySqlContainer = new MySqlBuilder("mysql:8.0")
         .WithDatabase("ServoraTestDb")
         .WithUsername("root")
         .WithPassword("secret")
@@ -24,6 +23,9 @@ public class IntegrationTestWebAppFactory : WebApplicationFactory<Program>, IAsy
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Hangfire:Enabled", "false");
+        builder.UseSetting("RateLimiting:AuthenticatedPermitLimit", "10000");
+        builder.UseSetting("RateLimiting:AnonymousPermitLimit", "10000");
+        builder.UseSetting("RateLimiting:AuthLoginPermitLimit", "10000");
 
         builder.ConfigureTestServices(services =>
         {

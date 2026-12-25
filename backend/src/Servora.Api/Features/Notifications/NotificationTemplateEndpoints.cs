@@ -287,7 +287,7 @@ public static class NotificationTemplateEndpoints
 
         var replacements = new Dictionary<string, string>
         {
-            ["customer_name"] = ticket.CustomerNameSnapshot,
+            ["customer_name"] = ticket.Customer != null && !string.IsNullOrWhiteSpace(ticket.Customer.FullName) ? ticket.Customer.FullName : ticket.CustomerNameSnapshot,
             ["ticket_number"] = ticket.TicketNumber,
             ["device"] = ticket.DeviceSnapshot,
             ["status"] = ticket.Status.Name,
@@ -304,12 +304,12 @@ public static class NotificationTemplateEndpoints
         };
 
         var message = replacements.Aggregate(template.Body, (current, item) => current.Replace("{{" + item.Key + "}}", item.Value));
-        var phone = NormalizePhone(ticket.Customer.PhoneNumber);
+        var phone = NormalizePhone(ticket.Customer?.PhoneNumber ?? ticket.CustomerPhoneSnapshot);
         var url = $"https://wa.me/{phone}?text={Uri.EscapeDataString(message)}";
 
         await activityLogger.LogAsync("ServiceTicket", ticket.Id, "WhatsAppMessageGenerated", $"WhatsApp message generated for {ticket.TicketNumber}", templateKey, cancellationToken: cancellationToken);
 
-        return Results.Ok(new GeneratedWhatsAppDto(template.Key, template.Locale, ticket.Customer.PhoneNumber, message, url));
+        return Results.Ok(new GeneratedWhatsAppDto(template.Key, template.Locale, ticket.Customer?.PhoneNumber ?? ticket.CustomerPhoneSnapshot, message, url));
     }
 
     private static string NormalizePhone(string phone)
